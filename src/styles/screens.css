@@ -11,8 +11,23 @@
   flex-direction: column;
   align-items: center;
   background:
-    radial-gradient(130% 85% at 50% -8%, #45257a 0%, #2a1444 42%, #180a28 100%),
+    radial-gradient(120% 80% at 50% -10%, #4d2a83 0%, #2c1546 44%, #150a23 100%),
     var(--bg);
+}
+/* hand-drawn paper grain over every screen */
+.screen::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+.screen > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* floating ambient shapes */
@@ -23,33 +38,16 @@
   overflow: hidden;
   z-index: 0;
 }
-/* candy playground: soft polka field + rolling hills at the bottom */
-.ambient::before {
-  content: '';
+/* hand-inked background art, drawn in ui.tsx as inline SVG */
+.ambient-art {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(circle at 12% 18%, rgba(217, 197, 255, 0.1) 0 5px, transparent 6px),
-    radial-gradient(circle at 62% 42%, rgba(199, 243, 107, 0.08) 0 4px, transparent 5px),
-    radial-gradient(circle at 84% 12%, rgba(217, 197, 255, 0.09) 0 3px, transparent 4px);
-  background-size:
-    230px 230px,
-    170px 170px,
-    140px 140px;
-  opacity: 0.85;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
-.ambient::after {
-  content: '';
-  position: absolute;
-  left: -6%;
-  right: -6%;
-  bottom: -14vh;
-  height: 44vh;
-  background:
-    radial-gradient(120% 100% at 20% 0%, #3d1f60 0%, #2b1444 60%, transparent 61%),
-    radial-gradient(120% 100% at 78% 6%, #472a6d 0%, #301850 60%, transparent 61%);
-  filter: blur(0.5px);
-  opacity: 0.75;
+.ambient .blob {
+  display: none;
 }
 .blob {
   position: absolute;
@@ -266,23 +264,6 @@
     opacity: 1;
     transform: scale(1.12);
   }
-}
-
-.tagline {
-  font-size: clamp(12px, 1.5vw, 16px);
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--lavender);
-  opacity: 0.85;
-  margin-bottom: 22px;
-  font-weight: 500;
-}
-
-.menu-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: min(360px, 86vw);
 }
 
 /* -------------------------------------------------------------- buttons */
@@ -1358,49 +1339,324 @@
   }
 }
 
-/* ---------------- landing page extras ---------------- */
-.menu-chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+
+/* ------------------------------------------------- hand-drawn main menu */
+.menu-screen {
   justify-content: center;
-  margin-top: -6px;
-  margin-bottom: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
-.menu-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cream);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  border: 2.5px solid var(--ink);
-  border-radius: 999px;
-  padding: 3px 11px 3px 5px;
-  box-shadow: 0 4px 0 rgba(12, 4, 20, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(5px);
-}
-.menu-chip .glyph {
-  width: 18px;
-  height: 18px;
-  display: block;
-  color: var(--lime);
-}
-.menu-status {
-  margin-top: 20px;
+.menu-stack {
   display: flex;
-  gap: 9px;
+  flex-direction: column;
   align-items: center;
-  font-size: 11px;
-  color: rgba(217, 197, 255, 0.62);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  background: rgba(12, 4, 20, 0.4);
-  border: 2px solid rgba(217, 197, 255, 0.14);
-  border-radius: 999px;
-  padding: 4px 13px;
-  backdrop-filter: blur(4px);
+  justify-content: center;
+  gap: clamp(16px, 4.2vh, 46px);
+  width: 100%;
+  max-width: 900px;
+  margin: auto;
+  padding-bottom: max(2vh, 46px);
+}
+.menu-stack .logo-stage {
+  width: min(760px, 92vw);
+}
+.menu-stack .logo-img {
+  filter: drop-shadow(0 16px 0 rgba(15, 6, 26, 0.42))
+    drop-shadow(0 24px 34px rgba(0, 0, 0, 0.45));
+}
+
+/* three sticker buttons, white cut-out border like a printed sticker */
+.sticker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 6vw, 62px);
+  margin-top: 2px;
+}
+.sticker {
+  position: relative;
+  width: clamp(104px, 15vw, 152px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 34% 38% 33% 40% / 38% 33% 40% 34%;
+  background:
+    radial-gradient(80% 70% at 34% 22%, #ffffff 0%, #ffe8ef 34%, #ff8fb0 62%, #f0567f 100%);
+  border: 4px solid var(--ink);
+  box-shadow:
+    0 0 0 9px #fffaf2,
+    0 0 0 13px rgba(24, 10, 42, 0.9),
+    0 16px 0 rgba(12, 4, 20, 0.45),
+    0 26px 34px rgba(0, 0, 0, 0.45),
+    inset 0 6px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -10px 0 rgba(150, 20, 60, 0.22);
+  transition:
+    transform 0.2s var(--ease-bounce),
+    box-shadow 0.2s ease;
+  cursor: pointer;
+  animation: sticker-wiggle 5.6s ease-in-out infinite;
+}
+.sticker:nth-child(2) {
+  animation-delay: -1.6s;
+  border-radius: 38% 33% 40% 34% / 34% 40% 33% 38%;
+}
+.sticker:nth-child(3) {
+  animation-delay: -3.2s;
+}
+.sticker::after {
+  content: '';
+  position: absolute;
+  inset: 8% 10% 52% 12%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  transform: rotate(-12deg);
+  pointer-events: none;
+  opacity: 0.85;
+}
+.sticker:hover {
+  transform: translateY(-7px) rotate(-3deg) scale(1.04);
+  box-shadow:
+    0 0 0 9px #fffaf2,
+    0 0 0 13px rgba(24, 10, 42, 0.9),
+    0 22px 0 rgba(12, 4, 20, 0.42),
+    0 34px 44px rgba(0, 0, 0, 0.5),
+    inset 0 6px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -10px 0 rgba(150, 20, 60, 0.22);
+}
+.sticker:active {
+  transform: translateY(4px) scale(0.98);
+  box-shadow:
+    0 0 0 9px #fffaf2,
+    0 0 0 13px rgba(24, 10, 42, 0.9),
+    0 8px 0 rgba(12, 4, 20, 0.45),
+    0 16px 22px rgba(0, 0, 0, 0.45),
+    inset 0 6px 0 rgba(255, 255, 255, 0.7);
+}
+.sticker:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 9px #fffaf2,
+    0 0 0 13px var(--lime),
+    0 16px 0 rgba(12, 4, 20, 0.45),
+    0 0 0 17px rgba(199, 243, 107, 0.4);
+}
+.sticker-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -34px;
+  text-align: center;
+  font-family: var(--hand);
+  font-size: clamp(15px, 1.6vw, 19px);
+  letter-spacing: 0.03em;
+  color: var(--cream);
+  text-shadow:
+    0 2px 0 rgba(15, 6, 26, 0.85),
+    0 3px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.sticker-art {
+  width: 62%;
+  height: 62%;
+  display: block;
+  filter: drop-shadow(0 3px 0 rgba(255, 255, 255, 0.45));
+  transform: rotate(-4deg);
+}
+.sticker:nth-child(2) .sticker-art {
+  transform: rotate(5deg);
+}
+@keyframes sticker-wiggle {
+  0%,
+  100% {
+    transform: rotate(-1.6deg) translateY(0);
+  }
+  50% {
+    transform: rotate(1.8deg) translateY(-5px);
+  }
+}
+body.no-anim .sticker,
+body.reduced-motion .sticker {
+  animation: none;
+}
+
+@media (max-width: 560px) {
+  .menu-stack {
+    gap: 18px;
+  }
+  .sticker {
+    width: clamp(88px, 24vw, 112px);
+  }
+  .sticker-bar {
+    gap: 14px;
+  }
+}
+
+/* ================================================================== */
+/* HAND-DRAWN PASS                                                     */
+/* Rounded corners become wobbly ones, outlines look inked, headings   */
+/* and small labels are hand lettered, surfaces get a paper wobble.    */
+/* ================================================================== */
+
+/* wobbly "marker" radii, reused everywhere */
+:root {
+  --wobble-a: 26px 34px 24px 30px / 30px 24px 34px 26px;
+  --wobble-b: 34px 24px 32px 26px / 24px 34px 26px 30px;
+  --wobble-pill: 999px 999px 998px 999px / 998px 999px 999px 998px;
+  --hand: 'Patrick Hand', 'Fredoka Variable', 'Baloo 2', cursive;
+}
+
+/* hand-lettered headings + shouty labels */
+h1,
+h2,
+h3,
+.panel-title,
+.prompt-title,
+.turn-banner,
+.effect-zone-title,
+.pile-label,
+.result-place,
+.seat-name,
+.code-text,
+.sticker-label {
+  font-family: var(--hand);
+  letter-spacing: 0.02em;
+}
+.panel-title {
+  font-size: 27px;
+  transform: rotate(-0.7deg);
+}
+h2 {
+  letter-spacing: 0.04em !important;
+}
+
+/* hand-inked panel: rounded, but not mechanically so */
+.panel {
+  border-radius: var(--wobble-a);
+  border-width: 5px;
+  transform: rotate(-0.15deg);
+}
+.panel::before {
+  border-radius: var(--wobble-a);
+  inset: 11px;
+  border-width: 2.5px;
+}
+.panel:nth-of-type(2n) {
+  border-radius: var(--wobble-b);
+  transform: rotate(0.18deg);
+}
+
+/* buttons: slightly irregular outlines, marker text */
+.btn {
+  border-radius: var(--wobble-pill);
+  border-width: 4.5px;
+  font-family: var(--hand);
+  font-size: 19px;
+  letter-spacing: 0.05em;
+  text-transform: none;
+  font-weight: 400;
+}
+.btn.small {
+  font-size: 15px;
+}
+.btn.tiny {
+  font-size: 13px;
+}
+.btn.mega {
+  font-size: 27px;
+}
+
+/* inputs look drawn on paper */
+.input {
+  border-radius: var(--wobble-b);
+  border-width: 4px;
+  font-family: var(--hand);
+  font-size: 19px;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 25px,
+    rgba(27, 15, 43, 0.16) 25px 26px
+  );
+}
+
+/* segmented controls and switches get hand-drawn edges */
+.seg {
+  border-radius: var(--wobble-pill);
+  border-width: 3.5px;
+  border-color: var(--ink);
+}
+.seg button {
+  font-family: var(--hand);
+  font-size: 15px;
+  border-radius: var(--wobble-pill);
+}
+.switch {
+  border-radius: var(--wobble-pill);
+  border-width: 3.5px;
+}
+
+/* code display + pills keep the marker feel */
+.code-display {
+  border-radius: var(--wobble-b);
+  border-width: 4px;
+}
+.code-text {
+  font-size: 36px;
+  letter-spacing: 0.22em;
+  transform: rotate(-1.2deg);
+}
+.pill {
+  font-family: var(--hand);
+  font-size: 15px;
+  border-radius: var(--wobble-pill);
+}
+
+/* cards and table feel drawn, not machined */
+.card-inner {
+  border-radius: 16px 20px 15px 19px / 19px 15px 20px 16px;
+}
+.lobby-player,
+.menu-choice,
+.avatar-option,
+.howto-nav,
+.preview-row,
+.result-row,
+.settings-row,
+.turn-banner,
+.effect-chip,
+.notif,
+.prompt-card {
+  border-radius: var(--wobble-b);
+}
+.lobby-player:nth-child(2n),
+.menu-choice:nth-child(2n),
+.result-row:nth-child(2n),
+.notif:nth-child(2n) {
+  border-radius: var(--wobble-a);
+}
+.prompt-card {
+  border-width: 5px;
+}
+.prompt-title {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+.prompt-text {
+  font-family: var(--hand);
+  font-size: 19px;
+}
+
+/* hand-lettered section headers in How to Play */
+.howto-section h2 {
+  font-size: 25px;
+  transform: rotate(-0.6deg);
+}
+.howto-section p,
+.howto-section li {
+  font-size: 15px;
+  line-height: 1.62;
+}
+.howto-nav button {
+  font-family: var(--hand);
+  font-size: 16px;
 }

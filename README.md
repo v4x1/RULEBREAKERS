@@ -63,7 +63,8 @@ npm test           # 67 engine, protocol, UI and end-to-end tests
   (respects `prefers-reduced-motion` and the in-game reduced-motion setting).
 - Slide-in event notifications, shatter FX for Effect Breakdown, dimensional wash for
   Dark Curse, green wave for Goblin's Touch.
-- Synthesised WebAudio music and SFX with independent volume controls.
+- Synthesised WebAudio audio: an upbeat 124 BPM cartoon loop plus cartoon SFX, with independent volume controls.
+- Hand-drawn presentation: paper-textured screens, wobbly ink outlines, hand-lettered (Patrick Hand) headings and sticker buttons.
 - Full How to Play (11 illustrated sections) and Settings.
 
 ---

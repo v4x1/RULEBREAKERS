@@ -134,43 +134,125 @@ class AudioEngine {
     }
   }
 
+  /* ---------------- background music ---------------------------------
+   * An upbeat cartoon loop: bouncy bass, chord stabs, a pentatonic
+   * marimba-ish melody, kick + shaker. 124 BPM, 32 eighth-note steps.
+   * Everything is synthesised, so there are no audio files to ship.
+   */
+  private noiseBuffer: AudioBuffer | null = null;
+  private musicStep = 0;
+  private nextNoteTime = 0;
+
+  private noise(dur: number, gain: number, at: number, hp = 6000) {
+    if (!this.ctx || !this.musicGain) return;
+    if (!this.noiseBuffer) {
+      const len = Math.floor(this.ctx.sampleRate * 0.4);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuffer = buf;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = hp;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.musicGain);
+    src.start(at);
+    src.stop(at + dur + 0.02);
+  }
+
+  private tone(
+    freq: number,
+    at: number,
+    dur: number,
+    type: OscillatorType,
+    gain: number,
+    glideTo?: number,
+  ) {
+    if (!this.ctx || !this.musicGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, at + dur * 0.9);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(at);
+    osc.stop(at + dur + 0.03);
+  }
+
+  private scheduleStep(step: number, at: number) {
+    const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+    const bar = Math.floor((step % 32) / 8); // 0..3 → C, G, Am, F
+    const inBar = step % 8;
+    const roots = [48, 55, 57, 53]; // C3, G3, A3, F3
+    const chords = [
+      [60, 64, 67, 72], // C
+      [59, 62, 67, 71], // G
+      [57, 60, 64, 69], // Am
+      [57, 60, 65, 69], // F
+    ];
+    const melodies = [
+      [76, null, 79, 81, null, 79, 76, 74],
+      [74, null, 79, 83, null, 81, 79, 74],
+      [72, null, 76, 81, null, 79, 76, 72],
+      [72, null, 77, 81, null, 84, 81, 77],
+    ];
+
+    const root = midi(roots[bar]);
+
+    // kick on the downbeat and the "and" of 2
+    if (inBar === 0 || inBar === 4) this.tone(120, at, 0.2, 'sine', 0.3, 46);
+    // shaker on every eighth, brighter on off-beats
+    this.noise(inBar % 2 ? 0.06 : 0.035, inBar % 2 ? 0.05 : 0.03, at, 7000);
+    // bouncy bass: root-root-fifth-root pattern
+    const bassSteps = [0, 2, 3, 5, 6];
+    if (bassSteps.includes(inBar)) {
+      const up = inBar === 5 ? 1.5 : 1;
+      this.tone(root * up, at, 0.16, 'triangle', 0.24);
+      this.tone(root * 2 * up, at, 0.1, 'square', 0.05);
+    }
+    // chord stabs on the up-beats
+    if (inBar === 3 || inBar === 7) {
+      for (const n of chords[bar].slice(1)) {
+        this.tone(midi(n), at, 0.13, 'sawtooth', 0.045);
+      }
+    }
+    // melody pluck
+    const note = melodies[bar][inBar];
+    if (note !== null) {
+      this.tone(midi(note), at, 0.22, 'triangle', 0.13);
+      this.tone(midi(note + 12), at, 0.12, 'sine', 0.05);
+    }
+  }
+
   startMusic() {
     this.ensure();
     if (!this.settings.music || this.musicTimer !== null || !this.ctx) return;
-    const notes = [196, 233, 262, 311, 349, 311, 262, 233];
-    let step = 0;
-    const tick = () => {
+    const stepDur = 60 / 124 / 2; // eighth notes at 124 BPM
+    this.musicStep = 0;
+    this.nextNoteTime = this.ctx.currentTime + 0.08;
+    const lookahead = () => {
       if (!this.ctx || !this.musicGain) return;
-      const freq = notes[step % notes.length];
-      const t0 = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.14, t0 + 0.4);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.7);
-      osc.connect(g);
-      g.connect(this.musicGain);
-      osc.start(t0);
-      osc.stop(t0 + 1.8);
-      if (step % 2 === 0) {
-        const osc2 = this.ctx.createOscillator();
-        const g2 = this.ctx.createGain();
-        osc2.type = 'triangle';
-        osc2.frequency.value = freq * 2;
-        g2.gain.setValueAtTime(0.0001, t0);
-        g2.gain.exponentialRampToValueAtTime(0.05, t0 + 0.3);
-        g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.2);
-        osc2.connect(g2);
-        g2.connect(this.musicGain);
-        osc2.start(t0);
-        osc2.stop(t0 + 1.3);
+      // Chrome throttles timers in hidden tabs; never schedule huge bursts.
+      if (this.nextNoteTime < this.ctx.currentTime) this.nextNoteTime = this.ctx.currentTime + 0.05;
+      while (this.nextNoteTime < this.ctx.currentTime + 0.35) {
+        this.scheduleStep(this.musicStep, this.nextNoteTime);
+        this.musicStep = (this.musicStep + 1) % 32;
+        this.nextNoteTime += stepDur;
       }
-      step++;
     };
-    tick();
-    this.musicTimer = window.setInterval(tick, 900);
+    lookahead();
+    this.musicTimer = window.setInterval(lookahead, 90);
   }
 
   stopMusic() {

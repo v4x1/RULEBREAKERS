@@ -427,3 +427,31 @@
     radial-gradient(120% 90% at 50% 120%, rgba(255, 60, 60, 0.24), transparent 58%),
     radial-gradient(120% 90% at 50% -6%, rgba(255, 220, 140, 0.24), transparent 46%);
 }
+
+/* ---------------------------------------------- hand-drawn card borders */
+.card {
+  border-radius: 18px 13px 20px 15px / 15px 20px 13px 18px;
+  border-width: 4px;
+  box-shadow:
+    0 5px 0 rgba(0, 0, 0, 0.42),
+    0 10px 16px rgba(0, 0, 0, 0.32),
+    inset 0 3px 0 rgba(255, 255, 255, 0.35);
+}
+.card:nth-child(2n) {
+  border-radius: 13px 19px 14px 21px / 21px 14px 19px 13px;
+}
+.card::after {
+  border-radius: 13px 9px 15px 10px / 10px 15px 9px 13px;
+  border-width: 2.5px;
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.26);
+}
+.card .corner {
+  font-family: var(--hand);
+  font-size: calc(var(--w) * 0.24);
+}
+.card-title,
+.card-name {
+  font-family: var(--hand);
+  letter-spacing: 0.01em;
+}

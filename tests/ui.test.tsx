@@ -116,9 +116,14 @@ describe('UI smoke tests', () => {
     );
     const logo = screen.getByAltText('RULEBREAKERS') as HTMLImageElement;
     expect(logo.src).toContain('/logo.png');
-    expect(screen.getByText('Play')).toBeTruthy();
-    expect(screen.getByText('How to Play')).toBeTruthy();
-    expect(screen.getByText('Settings')).toBeTruthy();
+    // Main menu is the sticker layout: logo + three sticker buttons.
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'How to play' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+    expect(document.querySelectorAll('.sticker').length).toBe(3);
+    // The old stat chips and tagline were removed on request.
+    expect(screen.queryByText('2–8 players')).toBeNull();
+    expect(screen.queryByText(/ruin your friends/i)).toBeNull();
     cleanup();
   });
 
@@ -128,7 +133,7 @@ describe('UI smoke tests', () => {
         <App />
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByText('Play'));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(screen.getByText('Create Room')).toBeTruthy();
     expect(screen.getByText('Join Room')).toBeTruthy();
     cleanup();
@@ -140,7 +145,7 @@ describe('UI smoke tests', () => {
         <App />
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByText('Play'));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     fireEvent.click(screen.getByText('Create Room'));
     expect(screen.getByText('Your identity')).toBeTruthy();
     expect(screen.getByLabelText('Nickname')).toBeTruthy();

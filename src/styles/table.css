@@ -1172,3 +1172,75 @@
 .revealed-row .card {
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
+
+/* -------------------------------------------------- hand-drawn game chrome */
+.room-floor {
+  opacity: 0.62;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(199, 243, 107, 0.07) 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 60%, rgba(217, 197, 255, 0.08) 0 2px, transparent 3px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.14'/%3E%3C/svg%3E");
+  background-size:
+    180px 180px,
+    240px 240px,
+    160px 160px;
+}
+.turn-banner,
+.prompt-title,
+.prompt-text,
+.pile-label,
+.effect-zone-title,
+.seat-name,
+.hand-count-badge,
+.turn-banner .dot + * {
+  font-family: var(--hand);
+}
+.turn-banner {
+  font-size: 16px;
+}
+.pile-label {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+.hand-count-badge {
+  font-size: 13px;
+}
+.seat-name {
+  font-size: 14px;
+}
+.seat-frame,
+.avatar-chip,
+.lobby-avatar,
+.preview-avatar,
+.draw-count,
+.color-orb,
+.notif,
+.prompt-card,
+.effect-chip,
+.history-btn,
+.draw-pile,
+.discard-slot {
+  border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%;
+}
+.draw-count,
+.history-btn,
+.effect-chip,
+.turn-banner,
+.notif {
+  border-radius: 999px 999px 996px 999px / 996px 999px 999px 996px;
+}
+.draw-pile,
+.discard-slot {
+  border-radius: 18px 24px 17px 22px / 22px 17px 24px 18px;
+}
+.notif {
+  border-left-width: 7px;
+}
+.prompt-card {
+  border-radius: 28px 36px 26px 32px / 32px 26px 36px 28px;
+}
+.howto-note,
+.effect-empty,
+.muted {
+  font-family: inherit;
+}

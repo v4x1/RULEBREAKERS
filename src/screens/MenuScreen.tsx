@@ -4,7 +4,7 @@ import { Ambient, Btn, Confetti, Logo } from '../components/ui';
 import { Glyph } from '../components/Glyph';
 
 export function MenuScreen() {
-  const { setScreen, connection } = useStore();
+  const { setScreen } = useStore();
 
   const go = (s: 'play' | 'howto' | 'settings') => {
     audio.play('click');
@@ -12,68 +12,101 @@ export function MenuScreen() {
   };
 
   return (
-    <div className="screen">
+    <div className="screen menu-screen">
       <Ambient />
-      <Confetti count={20} />
-      <div className="screen-inner" style={{ paddingTop: '1.5vh', paddingBottom: 24 }}>
+      <div className="menu-stack">
         <Logo />
-        <div className="menu-chips">
-          <span className="menu-chip">
-            <Glyph name="fate" /> 2–8 players
-          </span>
-          <span className="menu-chip">
-            <Glyph name="goblin" /> Curses &amp; chaos
-          </span>
-          <span className="menu-chip">
-            <Glyph name="moon" /> 5th colour
-          </span>
-        </div>
-        <p className="tagline">Break the rules · ruin your friends</p>
-
-        <div className="menu-buttons">
-          <Btn variant="lime" size="mega" onClick={() => go('play')}>
-            <span className="btn-icon">
-              <Glyph name="fate" />
-            </span>
-            Play
-          </Btn>
-          <Btn onClick={() => go('howto')}>
-            <span className="btn-icon">
-              <Glyph name="eye" />
-            </span>
-            How to Play
-          </Btn>
-          <Btn onClick={() => go('settings')}>
-            <span className="btn-icon">
-              <Glyph name="lucky" />
-            </span>
-            Settings
-          </Btn>
-        </div>
-
-        <div className="menu-status">
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background:
-                connection === 'online'
-                  ? 'var(--lime)'
-                  : connection === 'connecting'
-                    ? 'var(--gold)'
-                    : '#ff6b84',
-              boxShadow: '0 0 8px currentColor',
-            }}
-          />
-          {connection === 'online'
-            ? 'Online · 2–8 players'
-            : connection === 'connecting'
-              ? 'Connecting…'
-              : 'Offline — reconnecting'}
+        <div className="sticker-bar">
+          <button className="sticker sticker-play" onClick={() => go('play')} aria-label="Play">
+            <StickerIcon kind="play" />
+            <span className="sticker-label">Play</span>
+          </button>
+          <button
+            className="sticker sticker-howto"
+            onClick={() => go('howto')}
+            aria-label="How to play"
+          >
+            <StickerIcon kind="howto" />
+            <span className="sticker-label">How to play</span>
+          </button>
+          <button
+            className="sticker sticker-settings"
+            onClick={() => go('settings')}
+            aria-label="Settings"
+          >
+            <StickerIcon kind="settings" />
+            <span className="sticker-label">Settings</span>
+          </button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Hand-scribbled sticker icons: play triangle, how-to book, cog. */
+function StickerIcon({ kind }: { kind: 'play' | 'howto' | 'settings' }) {
+  const ink = '#1b0f2b';
+  if (kind === 'play') {
+    return (
+      <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path
+          d="M35 20c16-5 34 2 41 18 7 16-2 34-18 40-16 6-33-3-38-19-5-15 2-34 15-39Z"
+          fill="rgba(255,255,255,0.28)"
+          stroke={ink}
+          strokeWidth="6"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M40 33c0-2 2-4 4-3l25 17c2 1 2 4 0 5L44 70c-2 1-4 0-4-3V33Z"
+          fill={ink}
+          stroke={ink}
+          strokeWidth="6"
+          strokeLinejoin="round"
+        />
+        <path d="M46 42c3 1 6 4 7 7" stroke="rgba(255,255,255,0.55)" strokeWidth="3" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'howto') {
+    return (
+      <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path
+          d="M14 26c12-6 25-6 31 1 6-7 21-7 40 0 3 1 3 42 0 44-18 6-31 6-38 0-7 6-21 6-33 0-3-1-3-43 0-45Z"
+          fill="#fffaf2"
+          stroke={ink}
+          strokeWidth="6"
+          strokeLinejoin="round"
+        />
+        <path d="M50 27c0 16 0 30 0 44" stroke={ink} strokeWidth="5" strokeLinecap="round" />
+        <path
+          d="M22 40c6-2 14-2 20 0M22 52c6-2 14-2 20 0M58 40c6-2 14-2 20 0M58 52c6-2 14-2 20 0"
+          stroke="rgba(27,15,43,0.45)"
+          strokeWidth="4"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d="M64 22c-2-6 3-9 7-8"
+          stroke={ink}
+          strokeWidth="4"
+          strokeLinecap="round"
+          fill="none"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <path
+        d="M50 8 61.5 22.3 79.7 20.3 77.7 38.5 92 50 77.7 61.5 79.7 79.7 61.5 77.7 50 92 38.5 77.7 20.3 79.7 22.3 61.5 8 50 22.3 38.5 20.3 20.3 38.5 22.3Z"
+        fill="rgba(255,255,255,0.3)"
+        stroke={ink}
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
+      <circle cx="50" cy="50" r="15" fill="#fffaf2" stroke={ink} strokeWidth="5.5" />
+      <circle cx="50" cy="50" r="6" fill={ink} />
+    </svg>
   );
 }
 
