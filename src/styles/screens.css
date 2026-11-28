@@ -1442,8 +1442,8 @@
     0 0 0 17px rgba(199, 243, 107, 0.4);
 }
 .sticker-art {
-  width: 62%;
-  height: 62%;
+  width: 58%;
+  height: 58%;
   display: block;
   filter: drop-shadow(0 3px 0 rgba(255, 255, 255, 0.45));
   transform: rotate(-4deg);

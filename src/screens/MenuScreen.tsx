@@ -54,20 +54,19 @@ function StickerIcon({ kind }: { kind: 'play' | 'howto' | 'settings' }) {
     return (
       <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
         <path
-          d="M35 20c16-5 34 2 41 18 7 16-2 34-18 40-16 6-33-3-38-19-5-15 2-34 15-39Z"
-          fill="rgba(255,255,255,0.28)"
+          d="M36 25c0-4 4-6 8-4l34 22c3 2 3 6 0 8L44 79c-4 2-8 0-8-4V25Z"
+          fill={ink}
           stroke={ink}
-          strokeWidth="6"
+          strokeWidth="8"
           strokeLinejoin="round"
         />
         <path
-          d="M40 33c0-2 2-4 4-3l25 17c2 1 2 4 0 5L44 70c-2 1-4 0-4-3V33Z"
-          fill={ink}
-          stroke={ink}
-          strokeWidth="6"
-          strokeLinejoin="round"
+          d="M46 39c6 2 11 6 14 11"
+          stroke="rgba(255,255,255,0.5)"
+          strokeWidth="4"
+          fill="none"
+          strokeLinecap="round"
         />
-        <path d="M46 42c3 1 6 4 7 7" stroke="rgba(255,255,255,0.55)" strokeWidth="3" fill="none" strokeLinecap="round" />
       </svg>
     );
   }
