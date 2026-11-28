@@ -46,12 +46,18 @@ Instead of disabling the game, the client picks a transport at startup
 | Mode | When | What you get |
 | --- | --- | --- |
 | **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–8 humans, bots allowed |
-| **local** | No server URL, and `VITE_LOCAL_MODE=1` or the Pages hostname | The **same** engine running in the tab: full matches against bots |
+| **local** | No server URL, and `VITE_LOCAL_MODE=1` or the Pages hostname | The **same** engine running in the browser: matches against bots, plus real play between tabs/windows on the same device |
 
 Both modes drive the identical code in `server/host.ts` — every room and game
 intent lives there, and `server/app.ts` / `src/lib/localHost.ts` are only
 transports. The rules, deck, curses and Shadow Pack are not reimplemented or
 simplified for the static build; only the delivery changes.
+
+In local mode, tabs find each other over a `BroadcastChannel`: the tab that
+creates a room becomes the authority and hosts for the others, so a room code
+works in another window on the same device. Each tab keeps its own seat and
+receives only its own hand. This is same-device play — it is not a substitute
+for a deployed server.
 
 The identity screen states which mode is active rather than failing with a
 connection error. To use a real server from Pages, deploy the Node server

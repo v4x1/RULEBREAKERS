@@ -144,8 +144,9 @@ export function IdentityScreen() {
 
           {localMode && (
             <div className="mode-note">
-              <strong>This device</strong> — no game server is running, so the match
-              happens right here with you and the bots. Same deck and same rules.
+              <strong>This device</strong> — no game server is running, so matches run
+              in the browser. Open another tab on this device to play against a friend;
+              bots fill any empty seats. Same deck and same rules.
             </div>
           )}
 

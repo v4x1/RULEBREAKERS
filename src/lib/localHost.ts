@@ -22,7 +22,8 @@ import type { ClientGameState, GameEvent, RoomLobbyState } from '../../shared/ty
 
 type Listener = (...args: unknown[]) => void;
 
-const CLIENT_ID = 'local-browser';
+/** Default client id; each tab passes its own so seats stay distinct. */
+const DEFAULT_CLIENT_ID = 'local-browser';
 
 /**
  * Message queue: the host emits before the originating call returns, exactly
@@ -32,16 +33,27 @@ const CLIENT_ID = 'local-browser';
 export class LocalHost {
   private listeners = new Map<string, Set<Listener>>();
   private host: GameHost;
+  private clientId: string;
+  /** Set by PeerHost on the leader tab: forwards a message to a specific tab. */
+  private route: ((clientId: string, event: string, payload: unknown) => void) | null = null;
+
+  /** Register a router for messages addressed to another tab's client. */
+  setRoute(fn: ((clientId: string, event: string, payload: unknown) => void) | null) {
+    this.route = fn;
+  }
   private flushing = false;
   private flushScheduled = false;
-  private pending: Array<{ event: string; payload: unknown }> = [];
+  private pending: Array<{ event: string; payload: unknown; to: string | null }> = [];
   private isConnected = false;
 
-  constructor() {
+  constructor(clientId: string = DEFAULT_CLIENT_ID) {
+    this.clientId = clientId;
     const transport: Transport = {
-      id: CLIENT_ID,
-      emitTo: (_clientId, event, payload) => this.deliver(event, payload),
-      emitToRoom: (_roomCode, event, payload) => this.deliver(event, payload),
+      id: clientId,
+      // Keep the addressed client so the leader can route each player's
+      // private state to the tab that owns it.
+      emitTo: (clientId, event, payload) => this.deliver(event, payload, clientId),
+      emitToRoom: (_roomCode, event, payload) => this.deliver(event, payload, null),
       now: () => Date.now(),
     };
     this.host = new GameHost(transport);
@@ -49,25 +61,33 @@ export class LocalHost {
 
   // -------------------------------------------------------- socket surface
 
-  on(event: string, fn: (...args: never[]) => void): this {
+  on(event: string, fn: Listener): this {
     if (!this.listeners.has(event)) this.listeners.set(event, new Set());
     this.listeners.get(event)!.add(fn as unknown as Listener);
     return this;
   }
 
-  off(event: string, fn?: (...args: never[]) => void): this {
+  off(event: string, fn?: Listener): this {
     if (!fn) this.listeners.delete(event);
     else this.listeners.get(event)?.delete(fn as unknown as Listener);
     return this;
   }
 
   emit(event: string, ...args: unknown[]): this {
+    return this.emitAs(this.clientId, event, args);
+  }
+
+  /**
+   * Run an intent on behalf of a specific client. Used when one tab hosts for
+   * other tabs: each remote tab keeps its own seat and identity.
+   */
+  emitAs(clientId: string, event: string, args: unknown[] = []): this {
     const ack = typeof args[args.length - 1] === 'function'
       ? (args.pop() as (r: unknown) => void)
       : undefined;
     const payload = args[0];
 
-    const result = this.handle(event, payload);
+    const result = this.handle(clientId, event, payload);
     // Deliver queued broadcasts, then acknowledge — server-equivalent ordering.
     queueMicrotask(() => {
       this.flush();
@@ -79,7 +99,7 @@ export class LocalHost {
   connect(): this {
     if (!this.isConnected) {
       this.isConnected = true;
-      this.host.connect(CLIENT_ID);
+      this.host.connect(this.clientId);
       queueMicrotask(() => this.emitLocal('connect'));
     }
     return this;
@@ -88,7 +108,7 @@ export class LocalHost {
   disconnect(): this {
     if (this.isConnected) {
       this.isConnected = false;
-      this.host.disconnect(CLIENT_ID);
+      this.host.disconnect(this.clientId);
       queueMicrotask(() => this.emitLocal('disconnect', 'io client disconnect'));
     }
     return this;
@@ -100,37 +120,37 @@ export class LocalHost {
 
   // ------------------------------------------------------------- internals
 
-  private handle(event: string, payload: unknown): unknown {
+  private handle(clientId: string, event: string, payload: unknown): unknown {
     const p = (payload ?? {}) as never;
     switch (event) {
       case 'room:create':
-        return this.host.roomCreate(CLIENT_ID, p);
+        return this.host.roomCreate(clientId, p);
       case 'room:join':
-        return this.host.roomJoin(CLIENT_ID, p);
+        return this.host.roomJoin(clientId, p);
       case 'room:rejoin':
-        return this.host.roomRejoin(CLIENT_ID, p);
+        return this.host.roomRejoin(clientId, p);
       case 'lobby:ready':
-        return this.host.lobbyReady(CLIENT_ID, !!payload);
+        return this.host.lobbyReady(clientId, !!payload);
       case 'lobby:addBot':
-        return this.host.lobbyAddBot(CLIENT_ID);
+        return this.host.lobbyAddBot(clientId);
       case 'lobby:removeBot':
-        return this.host.lobbyRemoveBot(CLIENT_ID, String(payload));
+        return this.host.lobbyRemoveBot(clientId, String(payload));
       case 'lobby:start':
-        return this.host.lobbyStart(CLIENT_ID, p);
+        return this.host.lobbyStart(clientId, p);
       case 'game:action':
-        return this.host.gameAction(CLIENT_ID, p);
+        return this.host.gameAction(clientId, p);
       case 'game:rematch':
-        return this.host.gameRematch(CLIENT_ID);
+        return this.host.gameRematch(clientId);
       case 'game:leave':
-        this.host.gameLeave(CLIENT_ID);
+        this.host.gameLeave(clientId);
         return { ok: true };
       default:
         return { ok: false, error: 'UNKNOWN_ACTION' };
     }
   }
 
-  private deliver(event: string, payload: unknown) {
-    this.pending.push({ event, payload });
+  private deliver(event: string, payload: unknown, to: string | null = null) {
+    this.pending.push({ event, payload, to });
     // Emissions can originate from timers (bot turns), not just from `emit`,
     // so flushing cannot be tied to an incoming call.
     if (!this.flushScheduled) {
@@ -147,8 +167,15 @@ export class LocalHost {
     this.flushing = true;
     try {
       while (this.pending.length) {
-        const { event, payload } = this.pending.shift()!;
-        this.emitLocal(event, payload);
+        const { event, payload, to } = this.pending.shift()!;
+        // Private state must never reach a tab it is not addressed to: only
+        // emit locally when it belongs to this client (or is room-wide).
+        // Deliver only what belongs to this tab. Remote clients' messages are
+        // handed to the router so they reach their own tab.
+        const forMe = !to || to === this.clientId;
+        if (forMe) this.emitLocal(event, payload);
+        // Any other client is a different tab: hand it to the router.
+        if (to && !forMe && this.route) this.route(to, event, payload);
       }
     } finally {
       this.flushing = false;

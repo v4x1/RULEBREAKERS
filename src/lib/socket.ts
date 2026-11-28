@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { LocalHost } from './localHost';
+import { PeerHost } from './peerHost';
 import type { ClientGameState, GameEvent, RoomLobbyState } from '../../shared/types';
 
 /**
@@ -24,10 +25,13 @@ export interface SocketLike {
   connect(): unknown;
   disconnect(): unknown;
   readonly connected: boolean;
+  /** Present on the cross-tab host: makes this tab authoritative for rooms. */
+  becomeLeader?(): void;
 }
 
 let socket: SocketLike | null = null;
 let mode: Mode = 'server';
+let modeDecided = false;
 
 function serverUrl(): string | undefined {
   const override = (globalThis as { __RB_SERVER_URL?: string }).__RB_SERVER_URL;
@@ -47,8 +51,11 @@ function prefersLocal(): boolean {
 }
 
 export function getMode(): Mode {
-  if (!socket) {
+  // Decide once, and remember it: the choice must not depend on whether the
+  // socket happens to exist yet.
+  if (!modeDecided) {
     mode = prefersLocal() ? 'local' : 'server';
+    modeDecided = true;
   }
   return mode;
 }
@@ -56,7 +63,25 @@ export function getMode(): Mode {
 export function getSocket(): SocketLike {
   if (!socket) {
     if (getMode() === 'local') {
-      socket = new LocalHost().connect() as unknown as SocketLike;
+      if (typeof BroadcastChannel !== 'undefined') {
+        // Tabs talk to each other, so a room code from one window works in
+        // another. The tab that creates a room becomes the authority.
+        // Each tab is its own client, so seats and hands stay distinct.
+        const tabId = `tab-${Math.random().toString(36).slice(2, 10)}`;
+        const local = new LocalHost(tabId);
+        socket = new PeerHost({
+          tabId,
+          leaderLike: {
+            emit: (e, ...a) => local.emit(e, ...a),
+            emitAs: (id, e, a) => local.emitAs(id, e, a),
+            setRoute: (fn) => local.setRoute(fn),
+            on: (e, fn) => local.on(e, fn),
+            off: (e, fn) => local.off(e, fn),
+          },
+        }).connect() as unknown as SocketLike;
+      } else {
+        socket = new LocalHost().connect() as unknown as SocketLike;
+      }
     } else {
       socket = io(serverUrl(), {
         autoConnect: true,
@@ -83,10 +108,13 @@ export interface Ack<T = unknown> {
 export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>> {
   return new Promise((resolve) => {
     const s = getSocket();
-    if (mode === 'local') {
-      // The local host answers on a microtask; no timeout risk.
+    if (getMode() === 'local') {
+      // Creating a room makes this tab the authority for the other windows.
+      if (event === 'room:create') s.becomeLeader?.();
       s.emit(event, payload, (res: Ack<unknown>) => {
-        resolve((res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' });
+        const ack = (res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' };
+        // A join that succeeds means another tab already hosts the room.
+        resolve(ack);
       });
       return;
     }
