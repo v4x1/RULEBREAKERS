@@ -29,24 +29,33 @@ npm test           # engine, protocol, UI, audio and end-to-end tests
 
 ## Deploying to GitHub Pages
 
-The site is a static SPA, so it can be hosted on Pages — but **Page hosting cannot run
-the Socket.IO server**. A Pages deployment gives you the menu, identity screen, How to
-Play, Settings and the card art; creating or joining a room needs a reachable game
-server.
-
 `.github/workflows/deploy-pages.yml` builds and publishes `dist/` on every push to
-`main`. In the repository settings set **Pages → Source → GitHub Actions** (the legacy
-"deploy from a branch" mode serves the raw TypeScript and renders a white screen).
+`main`. In the repository settings set **Pages → Source → GitHub Actions** — the legacy
+"deploy from a branch" mode serves the raw repository, so the browser receives
+`/src/main.tsx` as uncompiled TypeScript and the page stays blank.
 
 `vite.config.ts` uses a relative `base` by default so the build runs from any subpath;
-the workflow overrides it with `BASE_PATH=/<repo>/` for the project site. If you host
-the client separately from the game server, point it at the server with `VITE_SERVER_URL`
-at build time (or `globalThis.__RB_SERVER_URL` at runtime).
+the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 
-To play the real multiplayer game online, deploy the Node server (Railway, Render, Fly,
-a VPS…) and build the client with `VITE_SERVER_URL=https://your-server`.
+### Two modes, one game
 
----
+A static host cannot run a Node process, so there is no Socket.IO server on Pages.
+Instead of disabling the game, the client picks a transport at startup
+(`src/lib/socket.ts`):
+
+| Mode | When | What you get |
+| --- | --- | --- |
+| **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–8 humans, bots allowed |
+| **local** | No server URL, and `VITE_LOCAL_MODE=1` or the Pages hostname | The **same** engine running in the tab: full matches against bots |
+
+Both modes drive the identical code in `server/host.ts` — every room and game
+intent lives there, and `server/app.ts` / `src/lib/localHost.ts` are only
+transports. The rules, deck, curses and Shadow Pack are not reimplemented or
+simplified for the static build; only the delivery changes.
+
+The identity screen states which mode is active rather than failing with a
+connection error. To use a real server from Pages, deploy the Node server
+(`npm start`) somewhere and build with `VITE_SERVER_URL=https://your-server`.
 
 ## What is implemented
 

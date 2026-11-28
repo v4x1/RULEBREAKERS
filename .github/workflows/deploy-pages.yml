@@ -56,6 +56,9 @@ jobs:
         env:
           # Project sites live at /REPO/; a user site would need a different base.
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Pages cannot host the Socket.IO server, so the client runs the real
+          # engine in-browser. Set VITE_SERVER_URL instead to use a real server.
+          VITE_LOCAL_MODE: '1'
 
       - name: Disable Jekyll processing
         run: touch dist/.nojekyll
