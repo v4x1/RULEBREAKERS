@@ -22,25 +22,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-lime" aria-hidden="true">♫</span>
-                Music
-              </div>
-              <div className="settings-desc">Playful looping cartoon soundtrack</div>
-            </div>
-            <Switch
-              on={settings.music}
-              label="Music"
-              onChange={(v) => {
-                updateSettings({ music: v });
-                if (v) audio.startMusic();
-                audio.play('click');
-              }}
-            />
-          </div>
-
-          <div className="settings-row">
-            <div>
-              <div className="settings-label">
                 <span className="settings-icon tone-pink" aria-hidden="true">✦</span>
                 Sound effects
               </div>
@@ -101,24 +82,6 @@ export function SettingsScreen() {
               step={0.05}
               value={settings.masterVolume}
               onChange={(e) => updateSettings({ masterVolume: Number(e.target.value) })}
-            />
-          </div>
-
-          <div className="settings-row">
-            <div>
-              <div className="settings-label">
-                <span className="settings-icon tone-pink" aria-hidden="true">♫</span>
-                Music volume</div>
-              <div className="settings-desc">{Math.round(settings.musicVolume * 100)}%</div>
-            </div>
-            <input
-              className="slider"
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={settings.musicVolume}
-              onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
             />
           </div>
 

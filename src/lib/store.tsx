@@ -106,14 +106,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // ---- audio + motion side-effects
   useEffect(() => {
     audio.update({
-      music: settings.music,
       sfx: settings.sfx,
       master: settings.masterVolume,
-      musicVol: settings.musicVolume,
       sfxVol: settings.sfxVolume,
     });
-    if (settings.music && screen !== 'game') audio.startMusic();
-    else if (!settings.music) audio.stopMusic();
   }, [settings, screen]);
 
   useEffect(() => {

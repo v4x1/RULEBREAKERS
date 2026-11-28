@@ -100,19 +100,28 @@
   height: 62px;
   border-radius: 50%;
   border: 4px solid var(--ink);
-  background: linear-gradient(180deg, var(--purple-2), var(--purple-3));
+  background: linear-gradient(180deg, #5a3a83, #33204d);
   position: relative;
   display: grid;
   place-items: center;
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.4);
   transition: box-shadow 0.25s ease;
-  overflow: visible;
+  overflow: hidden;
 }
 .seat-frame img,
-.seat-frame .avatar-art {
+.seat-frame svg,
+.seat-frame .avatar-img,
+.seat-frame .avatar-placeholder {
   width: 100%;
   height: 100%;
   border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+.avatar-chip img,
+.avatar-chip svg {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   display: block;
 }

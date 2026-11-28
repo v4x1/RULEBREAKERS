@@ -9,13 +9,12 @@ import { HowToScreen } from './screens/HowToScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 
 export default function App() {
-  const { screen, settings } = useStore();
+  const { screen } = useStore();
 
   // Browsers require a gesture before audio can start.
   useEffect(() => {
     const kick = () => {
       audio.resume();
-      if (settings.music) audio.startMusic();
       window.removeEventListener('pointerdown', kick);
       window.removeEventListener('keydown', kick);
     };
@@ -25,7 +24,7 @@ export default function App() {
       window.removeEventListener('pointerdown', kick);
       window.removeEventListener('keydown', kick);
     };
-  }, [settings.music]);
+  }, []);
 
   switch (screen) {
     case 'menu':

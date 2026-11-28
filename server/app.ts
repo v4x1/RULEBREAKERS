@@ -16,15 +16,15 @@ const botTimers = new Map<string, NodeJS.Timeout>();
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
 
 function safeAvatar(a: unknown): AvatarRef {
-  if (!a || typeof a !== 'object') return { kind: 'builtin', id: 'bubble' };
-  const obj = a as { kind?: string; id?: string; data?: string };
+  // Avatars are uploaded pictures only; anything else falls back to "none".
+  if (!a || typeof a !== 'object') return { kind: 'none' };
+  const obj = a as { kind?: string; data?: unknown };
   if (obj.kind === 'upload' && typeof obj.data === 'string') {
-    if (!obj.data.startsWith('data:image/')) return { kind: 'builtin', id: 'bubble' };
-    if (obj.data.length > 900_000) return { kind: 'builtin', id: 'bubble' };
+    if (!obj.data.startsWith('data:image/')) return { kind: 'none' };
+    if (obj.data.length > 900_000) return { kind: 'none' };
     return { kind: 'upload', data: obj.data };
   }
-  if (typeof obj.id === 'string') return { kind: 'builtin', id: obj.id };
-  return { kind: 'builtin', id: 'bubble' };
+  return { kind: 'none' };
 }
 
 function safeName(n: unknown, fallback = 'Player'): string {
@@ -212,7 +212,7 @@ io.on('connection', (socket) => {
       const bot = manager.joinRoom(room, {
         id: `b_${token()}`,
         name,
-        avatar: { kind: 'builtin', id: rng.pick(['bubble', 'gloop', 'fizz', 'nib']) },
+        avatar: { kind: 'none' },
         connected: true,
         isBot: true,
       } as never);

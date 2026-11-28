@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { Ambient, Btn, Logo, Panel } from '../components/ui';
 import { CardView } from '../components/Card';
-import { AvatarArt } from '../components/Avatar';
+import { AvatarPlaceholder } from '../components/Avatar';
 import { SHADOW_PACK } from '../../shared/catalogue';
 
 const SECTIONS = [
@@ -77,9 +77,15 @@ export function HowToScreen() {
                 keeps going until only one player is left.
               </p>
               <div className="howto-cards">
-                <AvatarArt id="gloop" size={44} />
-                <AvatarArt id="fizz" size={44} />
-                <AvatarArt id="nib" size={44} />
+                <span className="howto-portrait">
+                  <AvatarPlaceholder size={44} />
+                </span>
+                <span className="howto-portrait">
+                  <AvatarPlaceholder size={44} />
+                </span>
+                <span className="howto-portrait">
+                  <AvatarPlaceholder size={44} />
+                </span>
                 <span className="pill" style={{ alignSelf: 'center' }}>7 cards each</span>
               </div>
             </Panel>

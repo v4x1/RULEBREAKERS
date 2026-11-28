@@ -73,6 +73,7 @@ export const CardView = memo(function CardView({
       onClick={onClick}
       title={title ?? `${def.name}${def.text ? ` — ${def.text}` : ''}`}
       data-category={def.category}
+      data-plate={PLATES.has(def.color ?? '') ? def.color : undefined}
     >
       {def.category === 'rule' && (
         <div className="kind-ribbon">{kind === 'reward' ? 'REWARD' : 'CURSE'}</div>
@@ -244,4 +245,18 @@ export function CardBack({ size = 'normal', count, label }: { size?: CardSize; c
       )}
     </div>
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Generated art layer                                                 */
+/* Card bodies are illustrated plates (numbers/actions/keywords/back).  */
+/* The plate is painted by CSS; this layer only draws the emblem.       */
+/* ------------------------------------------------------------------ */
+
+const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);
+
+/** True when a generated plate exists for this face. */
+export function hasPlate(defId: string): boolean {
+  const def = tryGetCardDef(defId);
+  return !!def && (def.category === 'number' || def.category === 'action');
 }

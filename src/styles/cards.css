@@ -455,3 +455,90 @@
   font-family: var(--hand);
   letter-spacing: 0.01em;
 }
+
+/* ------------------------------------------------------------------ */
+/* ILLUSTRATED PLATES                                                  */
+/* Every number/action card is painted with generated card art; the    */
+/* number or emblem sits on top. Low sizes fall back to the flat       */
+/* gradient so tiny cards in the seat fans stay legible.               */
+/* ------------------------------------------------------------------ */
+.card[data-plate] {
+  background-image: url('/card-art/plate-red.png');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.card[data-plate='red'] {
+  background-image: url('/card-art/plate-red.png');
+}
+.card[data-plate='blue'] {
+  background-image: url('/card-art/plate-blue.png');
+}
+.card[data-plate='green'] {
+  background-image: url('/card-art/plate-green.png');
+}
+.card[data-plate='yellow'] {
+  background-image: url('/card-art/plate-yellow.png');
+}
+.card[data-plate='black'] {
+  background-image: url('/card-art/plate-black.png');
+}
+/* the plate already carries its own bevel and border — soften ours */
+.card[data-plate] {
+  border-color: #150a22;
+  padding: 0;
+}
+.card[data-plate]::before {
+  background: linear-gradient(178deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 42%);
+  opacity: 0.7;
+}
+.card[data-plate]::after {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+/* big number / emblem sit in the plate's inner frame */
+.card[data-plate] .card-inner {
+  padding: 13% 11% 12%;
+}
+.card[data-plate] .big-number {
+  font-size: calc(var(--h) * 0.42);
+  color: #fdf8ec;
+  text-shadow:
+    -2px 3px 0 #16203a,
+    2px 3px 0 #16203a,
+    0 7px 0 rgba(10, 14, 30, 0.55),
+    0 12px 18px rgba(0, 0, 0, 0.5);
+}
+.card[data-plate] .corner {
+  color: #fdf8ec;
+  text-shadow:
+    -1.5px 1.5px 0 #16203a,
+    1.5px 1.5px 0 #16203a;
+}
+.card[data-plate] .glyph {
+  color: #fdf8ec;
+  filter: drop-shadow(0 3px 0 rgba(14, 20, 40, 0.65));
+}
+.card[data-plate] .card-name {
+  color: #fdf8ec;
+  text-shadow: 0 2px 0 rgba(14, 20, 40, 0.7);
+}
+/* tier: tiny / small cards keep the flat look for legibility */
+.card[data-plate].tiny,
+.card[data-plate].small {
+  background-image: none;
+}
+.card[data-plate].tiny .card-inner,
+.card[data-plate].small .card-inner {
+  padding: 7px 6px 9px;
+}
+
+/* generated card back */
+.card.card-back {
+  background-image: url('/card-art/back.png');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border-color: #1a0b2a;
+}
+.card.card-back .back-art {
+  display: none;
+}
+/* rule + chaos cards keep their own art, but gain the crack vignette */

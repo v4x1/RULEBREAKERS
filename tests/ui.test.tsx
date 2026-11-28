@@ -17,7 +17,7 @@ import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ResultScreen } from '../src/screens/ResultScreen';
 import { CardView } from '../src/components/Card';
 import { TableArt } from '../src/components/TableArt';
-import { AvatarArt } from '../src/components/Avatar';
+import { AvatarView } from '../src/components/Avatar';
 import { buildBaseDeck, SHADOW_PACK } from '../shared/catalogue';
 import type { ClientGameState } from '../shared/types';
 
@@ -116,11 +116,11 @@ describe('UI smoke tests', () => {
     );
     const logo = screen.getByAltText('RULEBREAKERS') as HTMLImageElement;
     expect(logo.src).toContain('/logo.png');
-    // Main menu is the sticker layout: logo + three sticker buttons.
-    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'How to play' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
-    expect(document.querySelectorAll('.sticker').length).toBe(3);
+    // Main menu: logo + three labelled action buttons.
+    expect(screen.getByRole('button', { name: /^Play/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /How to play/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Settings/ })).toBeTruthy();
+    expect(document.querySelectorAll('.menu-action').length).toBe(3);
     // The old stat chips and tagline were removed on request.
     expect(screen.queryByText('2–8 players')).toBeNull();
     expect(screen.queryByText(/ruin your friends/i)).toBeNull();
@@ -133,7 +133,7 @@ describe('UI smoke tests', () => {
         <App />
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Play/ }));
     expect(screen.getByText('Create Room')).toBeTruthy();
     expect(screen.getByText('Join Room')).toBeTruthy();
     cleanup();
@@ -145,7 +145,7 @@ describe('UI smoke tests', () => {
         <App />
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Play/ }));
     fireEvent.click(screen.getByText('Create Room'));
     expect(screen.getByText('Your identity')).toBeTruthy();
     expect(screen.getByLabelText('Nickname')).toBeTruthy();
@@ -172,10 +172,12 @@ describe('UI smoke tests', () => {
         <SettingsScreen />
       </StoreProvider>,
     );
-    const music = screen.getByRole('switch', { name: 'Music' });
-    expect(music.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(music);
-    expect(music.getAttribute('aria-checked')).toBe('false');
+    // Music was removed entirely: settings only offer sound effects and motion.
+    expect(screen.queryByRole('switch', { name: 'Music' })).toBeNull();
+    const sfx = screen.getByRole('switch', { name: 'Sound effects' });
+    expect(sfx.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(sfx);
+    expect(sfx.getAttribute('aria-checked')).toBe('false');
     cleanup();
   });
 
@@ -197,17 +199,15 @@ describe('UI smoke tests', () => {
     cleanup();
   });
 
-  it('renders all built-in avatars', () => {
+  it('shows an uploaded picture, and a silhouette when there is none', () => {
     const { container } = render(
       <div>
-        {['bubble', 'gloop', 'fizz', 'nib', 'chomp', 'spark', 'grumble', 'wisp', 'tuff', 'zog', 'muffin', 'biter'].map(
-          (id) => (
-            <AvatarArt key={id} id={id} />
-          ),
-        )}
+        <AvatarView avatar={{ kind: 'upload', data: 'data:image/png;base64,AAA' }} />
+        <AvatarView avatar={{ kind: 'none' }} />
       </div>,
     );
-    expect(container.querySelectorAll('svg').length).toBe(12);
+    expect(container.querySelectorAll('img').length).toBe(1);
+    expect(container.querySelectorAll('.avatar-placeholder').length).toBe(1);
     cleanup();
   });
 

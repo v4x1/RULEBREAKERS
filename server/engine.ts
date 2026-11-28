@@ -1,6 +1,7 @@
 import type {
   ActionKind,
   ActiveRule,
+  AvatarRef,
   Card,
   CardDef,
   ChaosId,
@@ -64,6 +65,7 @@ interface SeedPlayer {
   id: string;
   name: string;
   isBot?: boolean;
+  avatar?: AvatarRef;
 }
 
 /**
@@ -110,7 +112,7 @@ export class GameEngine {
       players: players.map((p, i) => ({
         id: p.id,
         name: p.name,
-        avatar: { kind: 'builtin', id: 'bubble' },
+        avatar: p.avatar ?? { kind: 'none' },
         connected: true,
         isBot: !!p.isBot,
         isHost: false,

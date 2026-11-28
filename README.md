@@ -63,8 +63,10 @@ npm test           # 67 engine, protocol, UI and end-to-end tests
   (respects `prefers-reduced-motion` and the in-game reduced-motion setting).
 - Slide-in event notifications, shatter FX for Effect Breakdown, dimensional wash for
   Dark Curse, green wave for Goblin's Touch.
-- Synthesised WebAudio audio: an upbeat 124 BPM cartoon loop plus cartoon SFX, with independent volume controls.
-- Hand-drawn presentation: paper-textured screens, wobbly ink outlines, hand-lettered (Patrick Hand) headings and sticker buttons.
+- Synthesised WebAudio cartoon SFX (no background music), with an on/off toggle and volume.
+- Illustrated cards: generated card plates and emblems live in `public/card-art/`; `scripts/build-card-art.mjs` crops/recolours the raw renders in `card-art-src/`.
+- Smooth gradient backgrounds with faint radiating lines — no scenery.
+- Player portraits are the player's own uploaded picture (no built-in avatar gallery).
 - Full How to Play (11 illustrated sections) and Settings.
 
 ---

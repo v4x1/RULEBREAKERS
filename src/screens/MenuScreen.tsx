@@ -16,30 +16,35 @@ export function MenuScreen() {
       <Ambient />
       <div className="menu-stack">
         <Logo />
-        <div className="sticker-bar">
-          <button
-            className="sticker sticker-play"
-            onClick={() => go('play')}
-            aria-label="Play"
-            title="Play"
-          >
-            <StickerIcon kind="play" />
+        <div className="menu-actions">
+          <button className="menu-action menu-action-play" onClick={() => go('play')}>
+            <span className="menu-action-icon" aria-hidden="true">
+              <PlayIcon />
+            </span>
+            <span className="menu-action-text">
+              <b>Play</b>
+              <i>Start or join a room</i>
+            </span>
           </button>
-          <button
-            className="sticker sticker-howto"
-            onClick={() => go('howto')}
-            aria-label="How to play"
-            title="How to play"
-          >
-            <StickerIcon kind="howto" />
+
+          <button className="menu-action" onClick={() => go('howto')}>
+            <span className="menu-action-icon" aria-hidden="true">
+              <BookIcon />
+            </span>
+            <span className="menu-action-text">
+              <b>How to play</b>
+              <i>11 quick sections</i>
+            </span>
           </button>
-          <button
-            className="sticker sticker-settings"
-            onClick={() => go('settings')}
-            aria-label="Settings"
-            title="Settings"
-          >
-            <StickerIcon kind="settings" />
+
+          <button className="menu-action" onClick={() => go('settings')}>
+            <span className="menu-action-icon" aria-hidden="true">
+              <CogIcon />
+            </span>
+            <span className="menu-action-text">
+              <b>Settings</b>
+              <i>Sound, motion, cards</i>
+            </span>
           </button>
         </div>
       </div>
@@ -47,68 +52,55 @@ export function MenuScreen() {
   );
 }
 
-/** Hand-scribbled sticker icons: play triangle, how-to book, cog. */
-function StickerIcon({ kind }: { kind: 'play' | 'howto' | 'settings' }) {
-  const ink = '#1b0f2b';
-  if (kind === 'play') {
-    return (
-      <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-        <path
-          d="M36 25c0-4 4-6 8-4l34 22c3 2 3 6 0 8L44 79c-4 2-8 0-8-4V25Z"
-          fill={ink}
-          stroke={ink}
-          strokeWidth="8"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M46 39c6 2 11 6 14 11"
-          stroke="rgba(255,255,255,0.5)"
-          strokeWidth="4"
-          fill="none"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  if (kind === 'howto') {
-    return (
-      <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-        <path
-          d="M14 26c12-6 25-6 31 1 6-7 21-7 40 0 3 1 3 42 0 44-18 6-31 6-38 0-7 6-21 6-33 0-3-1-3-43 0-45Z"
-          fill="#fffaf2"
-          stroke={ink}
-          strokeWidth="6"
-          strokeLinejoin="round"
-        />
-        <path d="M50 27c0 16 0 30 0 44" stroke={ink} strokeWidth="5" strokeLinecap="round" />
-        <path
-          d="M22 40c6-2 14-2 20 0M22 52c6-2 14-2 20 0M58 40c6-2 14-2 20 0M58 52c6-2 14-2 20 0"
-          stroke="rgba(27,15,43,0.45)"
-          strokeWidth="4"
-          strokeLinecap="round"
-          fill="none"
-        />
-        <path
-          d="M64 22c-2-6 3-9 7-8"
-          stroke={ink}
-          strokeWidth="4"
-          strokeLinecap="round"
-          fill="none"
-        />
-      </svg>
-    );
-  }
+const INK = '#1b0f2b';
+
+function PlayIcon() {
   return (
-    <svg className="sticker-art" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
       <path
-        d="M50 8 61.5 22.3 79.7 20.3 77.7 38.5 92 50 77.7 61.5 79.7 79.7 61.5 77.7 50 92 38.5 77.7 20.3 79.7 22.3 61.5 8 50 22.3 38.5 20.3 20.3 38.5 22.3Z"
-        fill="rgba(255,255,255,0.3)"
-        stroke={ink}
-        strokeWidth="6"
+        d="M35 24c0-5 5-8 9-5l37 24c4 2 4 8 0 10L44 78c-4 3-9 0-9-5V24Z"
+        fill={INK}
+        stroke={INK}
+        strokeWidth="7"
         strokeLinejoin="round"
       />
-      <circle cx="50" cy="50" r="15" fill="#fffaf2" stroke={ink} strokeWidth="5.5" />
-      <circle cx="50" cy="50" r="6" fill={ink} />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <path
+        d="M12 26c13-6 27-6 34 2 7-8 22-8 41-1 4 1 4 42 0 44-19 6-33 6-41 0-8 6-21 6-34 0-4-2-4-43 0-45Z"
+        fill="#fffaf2"
+        stroke={INK}
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <path d="M49 29v43" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+      <path
+        d="M21 43c6-2 14-2 20 0M21 56c6-2 14-2 20 0M59 43c6-2 14-2 20 0M59 56c6-2 14-2 20 0"
+        stroke={INK}
+        strokeOpacity="0.4"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function CogIcon() {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <path
+        d="M50 8 61.5 22.3 79.7 20.3 77.7 38.5 92 50 77.7 61.5 79.7 79.7 61.5 77.7 50 92 38.5 77.7 20.3 79.7 22.3 61.5 8 50 22.3 38.5 20.3 20.3 38.5 22.3Z"
+        fill="#fffaf2"
+        stroke={INK}
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <circle cx="50" cy="50" r="14" fill={INK} />
     </svg>
   );
 }

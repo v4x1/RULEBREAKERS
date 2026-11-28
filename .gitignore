@@ -9,3 +9,6 @@ coverage
 .env
 .env.*
 !.env.example
+
+# raw generated art (only the processed assets in public/card-art ship)
+card-art-src/

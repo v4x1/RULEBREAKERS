@@ -118,7 +118,12 @@ export interface PlayerPublic {
   seat: number;
 }
 
-export type AvatarRef = { kind: 'builtin'; id: string } | { kind: 'upload'; data: string };
+/**
+ * Player avatars are user-supplied pictures only — there are no built-in
+ * cartoon portraits. `upload` holds a downscaled data URL; `none` means the
+ * player has not picked a picture yet (seen as a neutral silhouette).
+ */
+export type AvatarRef = { kind: 'upload'; data: string } | { kind: 'none' };
 
 export interface PlayerState extends PlayerPublic {
   hand: Card[];

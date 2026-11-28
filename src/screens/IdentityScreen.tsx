@@ -2,13 +2,8 @@ import { useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Field, Logo, Panel } from '../components/ui';
-import { AvatarArt, AvatarView, BUILTIN_AVATARS } from '../components/Avatar';
+import { AvatarPlaceholder, AvatarView, readAvatarFile } from '../components/Avatar';
 import type { AvatarRef } from '../../shared/types';
-
-const FUN_NAMES = [
-  'Gloopster', 'Zogzilla', 'Muffinhead', 'Nibbles', 'Fizzbang', 'Chompy', 'Wispy', 'Tuffluck',
-  'Sparkplug', 'Grumbleton', 'Biterling', 'Bubblegum',
-];
 
 export function IdentityScreen() {
   const {
@@ -22,9 +17,7 @@ export function IdentityScreen() {
     updateSettings,
   } = useStore();
   const [name, setName] = useState(identity?.name ?? settings.nickname ?? '');
-  const [avatar, setAvatar] = useState<AvatarRef>(
-    identity?.avatar ?? { kind: 'builtin', id: settings.avatar || 'bubble' },
-  );
+  const [avatar, setAvatar] = useState<AvatarRef>(identity?.avatar ?? { kind: 'none' });
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,39 +25,15 @@ export function IdentityScreen() {
 
   const trimmed = name.trim();
 
-  function onUpload(file: File | undefined) {
+  async function onUpload(file: File | undefined) {
     setError(null);
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
-      setError('Please choose a PNG, JPG, WEBP or GIF image.');
-      return;
+    const result = await readAvatarFile(file);
+    if (result.error) setError(result.error);
+    else if (result.data) {
+      setAvatar({ kind: 'upload', data: result.data });
+      audio.play('reward');
     }
-    if (file.size > 2.5 * 1024 * 1024) {
-      setError('That image is too big — 2.5 MB maximum.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        // Downscale to a 192px square so avatars stay tiny on the wire.
-        const canvas = document.createElement('canvas');
-        const size = 192;
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        const scale = Math.max(size / img.width, size / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
-        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-        setAvatar({ kind: 'upload', data: canvas.toDataURL('image/png') });
-      };
-      img.onerror = () => setError('That image could not be read.');
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => setError('That file could not be read.');
-    reader.readAsDataURL(file);
   }
 
   async function submit() {
@@ -80,7 +49,7 @@ export function IdentityScreen() {
     setBusy(true);
     const who = { name: trimmed, avatar };
     setIdentity(who);
-    updateSettings({ nickname: trimmed, avatar: avatar.kind === 'builtin' ? avatar.id : settings.avatar });
+    updateSettings({ nickname: trimmed });
     try {
       const err =
         nextIntent === 'create' ? await createRoom(who) : await joinRoom(code, who);
@@ -103,28 +72,46 @@ export function IdentityScreen() {
             </Btn>
           </div>
 
-          <div className="preview-row">
-            <div className="preview-avatar">
-              <AvatarView avatar={avatar} size={62} />
-            </div>
-            <div>
-              <div className="preview-name">{trimmed || 'Anonymous Rulebreaker'}</div>
-              <div className="muted">
-                {nextIntent === 'create' ? 'You will host the room' : 'Ready to join a room'}
-              </div>
-            </div>
-            <div className="spacer" />
-            <button className="upload-btn" onClick={() => fileRef.current?.click()}>
-              ⇪ Upload
+          <div className="portrait-picker">
+            <button
+              type="button"
+              className={`portrait-drop ${avatar.kind === 'upload' ? 'has-photo' : ''}`}
+              onClick={() => fileRef.current?.click()}
+              title={avatar.kind === 'upload' ? 'Change your picture' : 'Upload a picture'}
+            >
+              <span className="portrait-frame">
+                {avatar.kind === 'upload' ? (
+                  <AvatarView avatar={avatar} size={86} />
+                ) : (
+                  <AvatarPlaceholder size={86} />
+                )}
+              </span>
+              <span className="portrait-cta">
+                {avatar.kind === 'upload' ? 'Change picture' : 'Upload picture'}
+              </span>
             </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              style={{ display: 'none' }}
-              onChange={(e) => onUpload(e.target.files?.[0])}
-            />
+
+            <div className="portrait-copy">
+              <div className="preview-name">{trimmed || 'Anonymous Rulebreaker'}</div>
+              <p className="portrait-hint">
+                {avatar.kind === 'upload'
+                  ? 'Looking good. You can swap it any time.'
+                  : 'Pick a photo from your device — PNG, JPG, WEBP or GIF, up to 6 MB.'}
+              </p>
+              {avatar.kind === 'upload' && (
+                <button type="button" className="portrait-remove" onClick={() => setAvatar({ kind: 'none' })}>
+                  Remove picture
+                </button>
+              )}
+            </div>
           </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            style={{ display: 'none' }}
+            onChange={(e) => void onUpload(e.target.files?.[0])}
+          />
 
           <Field label="Nickname">
             <input
@@ -137,39 +124,6 @@ export function IdentityScreen() {
               autoFocus
             />
           </Field>
-
-          <div className="field">
-            <span className="field-row">
-              <span className="field-label">Pick a cartoon avatar</span>
-              <button
-                className="shuffle-btn"
-                type="button"
-                onClick={() => {
-                  audio.play('hover');
-                  const pick = BUILTIN_AVATARS[Math.floor(Math.random() * BUILTIN_AVATARS.length)];
-                  setAvatar({ kind: 'builtin', id: pick });
-                  if (!trimmed) setName(FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)]);
-                }}
-              >
-                <span aria-hidden="true">🎲</span> Surprise me
-              </button>
-            </span>
-            <div className="avatar-grid">
-              {BUILTIN_AVATARS.map((id) => (
-                <button
-                  key={id}
-                  className={`avatar-option ${avatar.kind === 'builtin' && avatar.id === id ? 'active' : ''}`}
-                  onClick={() => {
-                    audio.play('hover');
-                    setAvatar({ kind: 'builtin', id });
-                  }}
-                  title={id}
-                >
-                  <AvatarArt id={id} size={40} />
-                </button>
-              ))}
-            </div>
-          </div>
 
           {nextIntent === 'join' && (
             <Field label="Room code">
