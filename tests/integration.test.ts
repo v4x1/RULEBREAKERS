@@ -31,6 +31,30 @@ function connect(): Socket {
   return ioClient(url, { transports: ['websocket'], forceNew: true });
 }
 
+/**
+ * Waits for a socket to be connected.
+ *
+ * socket.io-client connects as soon as the socket is created (autoConnect),
+ * so by the time this is called the 'connect' event may already have fired —
+ * awaiting it blindly makes the suite hang until the timeout on fast runners.
+ * Resolve immediately when the socket is already up.
+ */
+function waitForConnect(socket: Socket): Promise<void> {
+  if (socket.connected) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off('connect', onConnect);
+      reject(new Error('timed out waiting for connect'));
+    }, 6000);
+    const onConnect = () => {
+      clearTimeout(timer);
+      socket.off('connect', onConnect);
+      resolve();
+    };
+    socket.once('connect', onConnect);
+  });
+}
+
 function waitFor<T>(socket: Socket, event: string, predicate: (arg: T) => boolean = () => true): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -61,7 +85,7 @@ describe('multiplayer room flow', () => {
   it('creates a room, joins from a second browser, gates the start on readiness', async () => {
     const a = connect();
     const b = connect();
-    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')]);
+    await Promise.all([waitForConnect(a), waitForConnect(b)]);
 
     const created = await ack(a, 'room:create', {
       name: 'Alice',
@@ -123,7 +147,7 @@ describe('multiplayer room flow', () => {
   it('rejects playing out of turn and shows the correct prompt for a Draw Two', async () => {
     const a = connect();
     const b = connect();
-    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')]);
+    await Promise.all([waitForConnect(a), waitForConnect(b)]);
     const created = await ack(a, 'room:create', {
       name: 'Host',
       avatar: { kind: 'builtin', id: 'bubble' },
@@ -160,10 +184,10 @@ describe('multiplayer room flow', () => {
     const c = connect();
     const d = connect();
     await Promise.all([
-      waitFor(a, 'connect'),
-      waitFor(b, 'connect'),
-      waitFor(c, 'connect'),
-      waitFor(d, 'connect'),
+      waitForConnect(a),
+      waitForConnect(b),
+      waitForConnect(c),
+      waitForConnect(d),
     ]);
     const created = await ack(a, 'room:create', { name: 'P1', avatar: { kind: 'builtin', id: 'bubble' } });
     const code = (created.room as RoomLobbyState).code;
@@ -191,7 +215,7 @@ describe('multiplayer room flow', () => {
   it('emits notifications for rule activations', async () => {
     const a = connect();
     const b = connect();
-    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')]);
+    await Promise.all([waitForConnect(a), waitForConnect(b)]);
     const created = await ack(a, 'room:create', { name: 'R1', avatar: { kind: 'builtin', id: 'bubble' } });
     const code = (created.room as RoomLobbyState).code;
     await ack(b, 'room:join', { code, name: 'R2', avatar: { kind: 'builtin', id: 'nib' } });
@@ -214,7 +238,7 @@ describe('reconnection', () => {
   it('keeps a player seat in the lobby after a temporary disconnect', async () => {
     const a = connect();
     const b = connect();
-    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')]);
+    await Promise.all([waitForConnect(a), waitForConnect(b)]);
     const created = await ack(a, 'room:create', { name: 'H', avatar: { kind: 'builtin', id: 'bubble' } });
     const code = (created.room as RoomLobbyState).code;
     const joined = await ack(b, 'room:join', { code, name: 'G', avatar: { kind: 'builtin', id: 'nib' } });
@@ -222,7 +246,7 @@ describe('reconnection', () => {
     b.disconnect();
 
     const c = connect();
-    await waitFor(c, 'connect');
+    await waitForConnect(c);
     const rejoin = await ack(c, 'room:rejoin', { code, playerId: guestId });
     expect(rejoin.ok).toBe(true);
     expect((rejoin.room as RoomLobbyState).players.find((p) => p.id === guestId)?.connected).toBe(true);
@@ -234,7 +258,7 @@ describe('reconnection', () => {
 describe('protocol safety', () => {
   it('ignores unknown actions and unknown rooms', async () => {
     const a = connect();
-    await waitFor(a, 'connect');
+    await waitForConnect(a);
     const missing = await ack(a, 'room:join', { code: 'ZZZZZ', name: 'x' });
     expect(missing.ok).toBe(false);
     expect(missing.error).toBe('ROOM_NOT_FOUND');
@@ -251,7 +275,7 @@ describe('rematch', () => {
   it('returns the room to the lobby after the match ends, host only', async () => {
     const a = connect();
     const b = connect();
-    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')]);
+    await Promise.all([waitForConnect(a), waitForConnect(b)]);
     const created = await ack(a, 'room:create', { name: 'H1', avatar: { kind: 'builtin', id: 'bubble' } });
     const code = (created.room as RoomLobbyState).code;
     await ack(b, 'room:join', { code, name: 'H2', avatar: { kind: 'builtin', id: 'nib' } });
