@@ -10,6 +10,9 @@ import { Glyph } from './Glyph';
 
 export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge';
 
+/** Colours that have a generated illustrated plate in /card-art. */
+const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);
+
 interface CardProps {
   card: CardT;
   size?: CardSize;
@@ -252,11 +255,3 @@ export function CardBack({ size = 'normal', count, label }: { size?: CardSize; c
 /* Card bodies are illustrated plates (numbers/actions/keywords/back).  */
 /* The plate is painted by CSS; this layer only draws the emblem.       */
 /* ------------------------------------------------------------------ */
-
-const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);
-
-/** True when a generated plate exists for this face. */
-export function hasPlate(defId: string): boolean {
-  const def = tryGetCardDef(defId);
-  return !!def && (def.category === 'number' || def.category === 'action');
-}
