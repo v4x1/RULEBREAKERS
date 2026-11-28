@@ -1,0 +1,14 @@
+# Cloudflare Pages deployment.
+#
+# Build the client with VITE_LOCAL_MODE=1 (see .github/workflows) or set
+# VITE_SERVER_URL to point at a real game server.
+#
+#   Build command:      npm run build:pages
+#   Build output dir:   dist
+#
+# Rooms are hosted in the tab that creates them and mirrored to other tabs via
+# BroadcastChannel, so no server is required for same-device play. True
+# cross-device multiplayer needs the Node server (npm start) somewhere else.
+name = "rulebreakers"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-11-01"

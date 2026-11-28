@@ -245,14 +245,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         avatar: who.avatar,
       });
       if (!res.ok || !res.room || !res.playerId) {
-        const map: Record<string, string> = {
-          ROOM_NOT_FOUND: 'No room with that code. Double-check the letters!',
-          GAME_IN_PROGRESS: 'That match has already started.',
-          ROOM_FULL: 'That room is full (8 players).',
-          NAME_TAKEN: 'Someone there already has that name.',
-          TIMEOUT: 'The server did not answer. Try again.',
-        };
-        return map[res.error ?? ''] ?? res.error ?? 'Could not join that room';
+        return translateError(res.error ?? '') || 'Could not join that room';
       }
       setRoom(res.room);
       setPlayerId(res.playerId);
@@ -382,10 +375,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   TIMEOUT: 'The server did not answer. Try again.',
   NOT_IN_ROOM: 'You are not in that room anymore.',
   NOT_HOST: 'Only the host can do that.',
+  // Local / cross-tab transport failures. These are codes, never copy.
+  LEADER_GONE: 'The tab that was hosting this game was closed. Ask for a new room code.',
+  NO_LEADER: 'That game is no longer running. Create a new room.',
+  NO_RESPONSE: 'The game did not respond. Try again.',
+  SERVER_ERROR: 'Something went wrong on the game side. Try again.',
 };
 
 function translateError(code: string): string {
-  return ERROR_MESSAGES[code] ?? code;
+  if (!code) return '';
+  // Never show a raw transport code to a player.
+  return ERROR_MESSAGES[code] ?? 'Something went wrong. Try again.';
 }
 
 function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sfx: boolean) {

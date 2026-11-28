@@ -37,6 +37,14 @@ npm test           # engine, protocol, UI, audio and end-to-end tests
 `vite.config.ts` uses a relative `base` by default so the build runs from any subpath;
 the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 
+### Cloudflare Pages
+
+`wrangler.toml` is set up for Cloudflare Pages: build with `npm run build:pages`
+and publish `dist`. `public/_redirects` gives the SPA fallback and
+`public/_headers` caches hashed assets immutably, so a Cloudflare deploy needs no
+extra configuration. Set `VITE_LOCAL_MODE=1` for browser-hosted play, or
+`VITE_SERVER_URL` to use a real game server.
+
 ### Two modes, one game
 
 A static host cannot run a Node process, so there is no Socket.IO server on Pages.
@@ -58,6 +66,10 @@ creates a room becomes the authority and hosts for the others, so a room code
 works in another window on the same device. Each tab keeps its own seat and
 receives only its own hand. This is same-device play — it is not a substitute
 for a deployed server.
+
+If the tab that created a room is closed or reloaded, the other tabs do not lose
+the game: each keeps a mirror of the authoritative tables while it is alive, and
+the first tab to notice the authority is gone adopts them and carries on.
 
 The identity screen states which mode is active rather than failing with a
 connection error. To use a real server from Pages, deploy the Node server

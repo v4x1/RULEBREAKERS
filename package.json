@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:pages": "vite build"
+    "build:pages": "vite build",
+    "build:cloudflare": "vite build"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.0",

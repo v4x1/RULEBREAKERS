@@ -483,6 +483,61 @@ export class GameHost {
     this.pushState(room);
   }
 
+  // ------------------------------------------------------- handoff to a peer
+
+  /**
+   * Snapshot the authoritative tables so another host can take over.
+   *
+   * Rooms are plain data plus one Map, so this survives structured clone and
+   * lets a surviving tab keep the game alive when the tab that created it
+   * closes or reloads.
+   */
+  exportState(): unknown {
+    return {
+      rooms: [...this.manager.rooms.values()].map((r) => ({
+        ...r,
+        tokenByPlayer: [...r.tokenByPlayer.entries()],
+      })),
+      bindings: [...this.bindings.entries()],
+      clientByPlayer: [...this.clientByPlayer.entries()],
+      lastEventsSent: [...this.lastEventsSent.entries()],
+    };
+  }
+
+  /** Adopt tables produced by exportState() and carry on as the authority. */
+  importState(snapshot: unknown): void {
+    const snap = snapshot as
+      | {
+          rooms?: Array<Record<string, unknown> & { code: string; tokenByPlayer: [string, string][] }>;
+          bindings?: [string, Binding][];
+          clientByPlayer?: [string, string][];
+          lastEventsSent?: [string, number][];
+        }
+      | undefined;
+    if (!snap?.rooms?.length) return;
+
+    for (const raw of snap.rooms) {
+      const room = {
+        ...raw,
+        tokenByPlayer: new Map(raw.tokenByPlayer),
+      } as unknown as Room;
+      this.manager.rooms.set(room.code, room);
+    }
+    for (const [client, binding] of snap.bindings ?? []) this.bindings.set(client, binding);
+    for (const [player, client] of snap.clientByPlayer ?? []) {
+      this.clientByPlayer.set(player, client);
+    }
+    for (const [key, seq] of snap.lastEventsSent ?? []) this.lastEventsSent.set(key, seq);
+
+    // Re-deliver state to every seat we now own, so the adopting tab and its
+    // peers pick up exactly where the departed one stopped.
+    for (const room of this.manager.rooms.values()) {
+      if (room.engine) this.pushState(room);
+      this.pushLobby(room);
+      if (room.engine && room.engine.state.phase === 'playing') this.scheduleBot(room, 400);
+    }
+  }
+
   /** Periodic room reaping; call at a coarse interval. */
   reap(): void {
     this.manager.reap();
