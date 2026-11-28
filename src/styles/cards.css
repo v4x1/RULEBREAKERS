@@ -463,24 +463,24 @@
 /* gradient so tiny cards in the seat fans stay legible.               */
 /* ------------------------------------------------------------------ */
 .card[data-plate] {
-  background-image: url('/card-art/plate-red.png');
+  background-image: url('../assets/card-art/plate-red.png');
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
 .card[data-plate='red'] {
-  background-image: url('/card-art/plate-red.png');
+  background-image: url('../assets/card-art/plate-red.png');
 }
 .card[data-plate='blue'] {
-  background-image: url('/card-art/plate-blue.png');
+  background-image: url('../assets/card-art/plate-blue.png');
 }
 .card[data-plate='green'] {
-  background-image: url('/card-art/plate-green.png');
+  background-image: url('../assets/card-art/plate-green.png');
 }
 .card[data-plate='yellow'] {
-  background-image: url('/card-art/plate-yellow.png');
+  background-image: url('../assets/card-art/plate-yellow.png');
 }
 .card[data-plate='black'] {
-  background-image: url('/card-art/plate-black.png');
+  background-image: url('../assets/card-art/plate-black.png');
 }
 /* the plate already carries its own bevel and border — soften ours */
 .card[data-plate] {
@@ -533,7 +533,7 @@
 
 /* generated card back */
 .card.card-back {
-  background-image: url('/card-art/back.png');
+  background-image: url('../assets/card-art/back.png');
   background-size: 100% 100%;
   background-repeat: no-repeat;
   border-color: #1a0b2a;

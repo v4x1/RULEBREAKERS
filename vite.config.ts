@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
 export default defineConfig({
+  /**
+   * Relative base so the static build works from any subpath, including
+   * GitHub Pages project sites (https://user.github.io/REPO/).
+   * Override with BASE_PATH when deploying somewhere else.
+   */
+  base: process.env.BASE_PATH ?? './',
   plugins: [react()],
   resolve: {
     alias: {

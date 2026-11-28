@@ -3,14 +3,15 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "RULEBREAKERS — a chaotic cartoon multiplayer card game",
+  "description": "RULEBREAKERS \u2014 a chaotic cartoon multiplayer card game",
   "scripts": {
     "dev": "tsx watch server/dev.ts",
     "build": "vite build && tsc -p tsconfig.server.json --noEmit",
     "start": "cross-env NODE_ENV=production tsx server/prod.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:pages": "vite build"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.0",
