@@ -7,6 +7,7 @@ import React from 'react';
 vi.mock('../src/lib/socket', () => ({
   getSocket: () => ({ on: () => {}, off: () => {}, emit: () => {}, connected: false }),
   emitAck: async () => ({ ok: false, error: 'OFFLINE' }),
+  getMode: () => 'server',
 }));
 
 import { StoreProvider, useStore } from '../src/lib/store';

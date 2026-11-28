@@ -1,0 +1,490 @@
+/**
+ * Room / game orchestration, independent of any transport.
+ *
+ * This module is the single source of truth for what each client event does.
+ * Two hosts drive it:
+ *
+ *   - `server/app.ts`      — Socket.IO, real multiplayer over the network
+ *   - `src/lib/localHost.ts` — in-browser host for static hosting (GitHub Pages),
+ *                              where no Node process can run
+ *
+ * Keeping the logic here means the static build is not a different game; it is
+ * the same engine and the same rules, with a different way of moving messages.
+ */
+import { GameError, MAX_PLAYERS } from './engine';
+import { RoomManager, pickBotName, type Room } from './rooms';
+import { Rng } from './rng';
+import type { AvatarRef, GameEvent, GameOptions } from '../shared/types';
+
+/** Transport surface the host needs. Both implementations satisfy it. */
+export interface Transport {
+  /** Stable id for the connected client. */
+  readonly id: string;
+  /** Deliver an event to one client (used for private game state). */
+  emitTo(clientId: string, event: string, payload: unknown): void;
+  /** Deliver an event to everyone in a room. */
+  emitToRoom(roomCode: string, event: string, payload: unknown): void;
+  /** Current time, injectable for tests. */
+  now(): number;
+}
+
+export interface Ack {
+  ok: boolean;
+  error?: string;
+  room?: unknown;
+  playerId?: string;
+  cards?: unknown;
+}
+
+interface Binding {
+  code: string;
+  playerId: string;
+}
+
+function token(): string {
+  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
+export function safeAvatar(a: unknown): AvatarRef {
+  // Avatars are uploaded pictures only; anything else falls back to "none".
+  if (!a || typeof a !== 'object') return { kind: 'none' };
+  const obj = a as { kind?: string; data?: unknown };
+  if (obj.kind === 'upload' && typeof obj.data === 'string') {
+    if (!obj.data.startsWith('data:image/')) return { kind: 'none' };
+    if (obj.data.length > 900_000) return { kind: 'none' };
+    return { kind: 'upload', data: obj.data };
+  }
+  return { kind: 'none' };
+}
+
+export function safeName(n: unknown, fallback = 'Player'): string {
+  const name = String(n ?? '')
+    .replace(/[\u0000-\u001f<>]/g, '')
+    .trim()
+    .slice(0, 16);
+  return name || fallback;
+}
+
+/**
+ * Owns the rooms and routes client intents to them. One instance per host.
+ */
+export class GameHost {
+  readonly manager = new RoomManager();
+  private bindings = new Map<string, Binding>();
+  private clientByPlayer = new Map<string, string>();
+  private lastEventsSent = new Map<string, number>();
+  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(private transport: Transport) {}
+
+  // ---------------------------------------------------------------- helpers
+
+  private roomOf(clientId: string): { room: Room; playerId: string } | null {
+    const b = this.bindings.get(clientId);
+    if (!b) return null;
+    const room = this.manager.get(b.code);
+    if (!room) return null;
+    return { room, playerId: b.playerId };
+  }
+
+  private setTimer(key: string, fn: () => void, ms: number) {
+    const existing = this.timers.get(key);
+    if (existing) clearTimeout(existing);
+    this.timers.set(
+      key,
+      setTimeout(() => {
+        this.timers.delete(key);
+        fn();
+      }, ms),
+    );
+  }
+
+  private clearTimer(key: string) {
+    const t = this.timers.get(key);
+    if (t) {
+      clearTimeout(t);
+      this.timers.delete(key);
+    }
+  }
+
+  private pushState(room: Room) {
+    if (!room.engine) return;
+    const events = room.engine.state.events;
+    for (const p of room.players) {
+      const clientId = this.clientByPlayer.get(p.id);
+      if (!clientId) continue;
+      const state = this.manager.snapshot(room, p.id);
+      if (!state) continue;
+      const key = `${room.code}:${p.id}`;
+      const since = this.lastEventsSent.get(key) ?? 0;
+      const newEvents = events.filter((e) => e.seq > since) as GameEvent[];
+      this.lastEventsSent.set(key, room.engine.state.seq);
+      this.transport.emitTo(clientId, 'game:state', { state, events: newEvents });
+    }
+    if (room.engine.state.phase === 'ended' && room.phase !== 'ended') {
+      room.phase = 'ended';
+      this.transport.emitToRoom(room.code, 'lobby:state', this.manager.lobbyState(room));
+    }
+  }
+
+  private pushLobby(room: Room) {
+    this.transport.emitToRoom(room.code, 'lobby:state', this.manager.lobbyState(room));
+  }
+
+  private scheduleBot(room: Room, delay = 900) {
+    if (!room.engine) return;
+    this.setTimer(`bot:${room.code}`, () => this.stepBots(room), delay);
+  }
+
+  private stepBots(room: Room) {
+    const engine = room.engine;
+    if (!engine || engine.state.phase !== 'playing') return;
+    try {
+      if (engine.state.pending) {
+        const pid = engine.state.pending.playerId;
+        const isBot = room.players.find((p) => p.id === pid)?.isBot ?? false;
+        if (isBot) {
+          engine.botTurn(pid);
+          this.pushState(room);
+        }
+        return; // waiting on a human
+      }
+      // The engine addresses turns by seat index, not by player id.
+      const turnId = engine.state.players[engine.state.turnIndex]?.id;
+      const rp = room.players.find((p) => p.id === turnId);
+      if (!rp) return;
+      if (rp.isBot) {
+        engine.botTurn(turnId);
+        this.pushState(room);
+        return this.scheduleBot(room, 1100);
+      }
+      this.pushState(room);
+    } catch (err) {
+      console.error('bot error', err);
+      this.pushState(room);
+    }
+  }
+
+  // ------------------------------------------------------------- lifecycle
+
+  /** Register a client whose transport has connected. */
+  connect(clientId: string): void {
+    // Nothing to do yet; rooms are created/joined explicitly.
+    void clientId;
+  }
+
+  /** Detach a client, keeping its seat for a grace period. */
+  disconnect(clientId: string): void {
+    const entry = this.bindings.get(clientId);
+    if (!entry) return;
+    const room = this.manager.get(entry.code);
+    this.bindings.delete(clientId);
+    this.clientByPlayer.delete(entry.playerId);
+    if (!room) return;
+    const player = room.players.find((p) => p.id === entry.playerId);
+    if (!player) return;
+    player.connected = false;
+
+    if (room.phase === 'lobby') {
+      // Keep the seat for a grace period so a refresh does not lose the room.
+      this.pushLobby(room);
+      const graceKey = `lobby:${room.code}:${player.id}`;
+      this.setTimer(
+        graceKey,
+        () => {
+          if (player.connected || room.phase !== 'lobby') return;
+          this.manager.removePlayer(room, player.id);
+          this.pushLobby(room);
+        },
+        45_000,
+      );
+      return;
+    }
+
+    this.pushLobby(room);
+    this.pushState(room);
+    // Give the player 2 minutes to reconnect before replacing them with a bot.
+    this.setTimer(
+      `${room.code}:${player.id}`,
+      () => {
+        if (player.connected) return;
+        player.isBot = true;
+        const engine = room.engine;
+        if (engine) {
+          const st = engine.state.players.find((p) => p.id === player.id);
+          if (st) st.isBot = true;
+        }
+        this.pushState(room);
+        this.scheduleBot(room, 300);
+      },
+      120_000,
+    );
+  }
+
+  // --------------------------------------------------------------- intents
+
+  roomCreate(clientId: string, payload: { name?: unknown; avatar?: unknown }): Ack {
+    try {
+      const name = safeName(payload?.name, 'Host');
+      const room = this.manager.createRoom({
+        id: `p_${token()}`,
+        name,
+        avatar: safeAvatar(payload?.avatar),
+        connected: true,
+        isBot: false,
+        socketId: clientId,
+      });
+      const host = room.players[0];
+      room.tokenByPlayer.set(host.id, token());
+      this.bindings.set(clientId, { code: room.code, playerId: host.id });
+      this.clientByPlayer.set(host.id, clientId);
+      this.pushLobby(room);
+      return { ok: true, room: this.manager.lobbyState(room), playerId: host.id };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  roomJoin(clientId: string, payload: { code?: unknown; name?: unknown; avatar?: unknown }): Ack {
+    try {
+      const code = String(payload?.code ?? '').toUpperCase().trim();
+      const room = this.manager.get(code);
+      if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+      if (room.phase !== 'lobby') return { ok: false, error: 'GAME_IN_PROGRESS' };
+      const player = this.manager.joinRoom(room, {
+        id: `p_${token()}`,
+        name: safeName(payload?.name, 'Player'),
+        avatar: safeAvatar(payload?.avatar),
+        connected: true,
+        isBot: false,
+        socketId: clientId,
+      });
+      room.tokenByPlayer.set(player.id, token());
+      this.bindings.set(clientId, { code: room.code, playerId: player.id });
+      this.clientByPlayer.set(player.id, clientId);
+      this.pushLobby(room);
+      return { ok: true, room: this.manager.lobbyState(room), playerId: player.id };
+    } catch (e) {
+      const msg = (e as Error).message;
+      const map: Record<string, string> = {
+        ROOM_FULL: 'That room is full (8 players).',
+        GAME_IN_PROGRESS: 'That match has already started.',
+        NAME_TAKEN: 'Someone in that room already has that name.',
+      };
+      return { ok: false, error: map[msg] ?? msg };
+    }
+  }
+
+  roomRejoin(clientId: string, payload: { code?: unknown; playerId?: unknown }): Ack {
+    const code = String(payload?.code ?? '').toUpperCase().trim();
+    const room = this.manager.get(code);
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    const playerId = String(payload?.playerId ?? '');
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return { ok: false, error: 'NOT_IN_ROOM' };
+    player.connected = true;
+    player.socketId = clientId;
+    this.bindings.set(clientId, { code: room.code, playerId });
+    this.clientByPlayer.set(player.id, clientId);
+    for (const key of [`${room.code}:${playerId}`, `lobby:${room.code}:${playerId}`]) {
+      this.clearTimer(key);
+    }
+    this.pushLobby(room);
+    this.pushState(room);
+    return { ok: true, room: this.manager.lobbyState(room), playerId };
+  }
+
+  lobbyReady(clientId: string, ready: boolean): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx) return { ok: false, error: 'NOT_IN_ROOM' };
+    const p = ctx.room.players.find((x) => x.id === ctx.playerId);
+    if (!p) return { ok: false, error: 'NOT_IN_ROOM' };
+    p.ready = !!ready;
+    this.pushLobby(ctx.room);
+    return { ok: true };
+  }
+
+  lobbyAddBot(clientId: string): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx) return { ok: false, error: 'NOT_IN_ROOM' };
+    const { room, playerId } = ctx;
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can add bots' };
+    if (room.phase !== 'lobby') return { ok: false, error: 'The match already started' };
+    if (room.players.length >= MAX_PLAYERS) return { ok: false, error: 'Room is full (8 players)' };
+    try {
+      const rng = new Rng(this.transport.now() + room.players.length);
+      const name = pickBotName(rng, room.players.map((p) => p.name));
+      const bot = this.manager.joinRoom(room, {
+        id: `b_${token()}`,
+        name,
+        avatar: { kind: 'none' },
+        connected: true,
+        isBot: true,
+      } as never);
+      bot.ready = true;
+      bot.isBot = true;
+      this.pushLobby(room);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  lobbyRemoveBot(clientId: string, playerId: string): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx) return { ok: false, error: 'NOT_IN_ROOM' };
+    const { room } = ctx;
+    if (room.hostId !== ctx.playerId) return { ok: false, error: 'NOT_HOST' };
+    const bot = room.players.find((p) => p.id === playerId && p.isBot);
+    if (bot) this.manager.removePlayer(room, bot.id);
+    this.pushLobby(room);
+    return { ok: true };
+  }
+
+  lobbyStart(clientId: string, options: Partial<GameOptions>): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx) return { ok: false, error: 'NOT_IN_ROOM' };
+    const { room } = ctx;
+    if (room.hostId !== ctx.playerId) return { ok: false, error: 'Only the host can start' };
+    const check = this.manager.canStart(room);
+    if (!check.ok) return { ok: false, error: check.reason };
+    try {
+      this.manager.startGame(room, {
+        startingHand: Math.max(5, Math.min(10, Number(options?.startingHand) || 7)),
+        cursePool: options?.cursePool === 'extended' ? 'extended' : 'classic',
+      });
+      this.transport.emitToRoom(room.code, 'game:began', { code: room.code });
+      this.pushLobby(room);
+      this.pushState(room);
+      this.scheduleBot(room, 1400);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  gameAction(clientId: string, payload: { type?: string; [k: string]: unknown }): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx || !ctx.room.engine) return { ok: false, error: 'NOT_IN_GAME' };
+    const { room, playerId } = ctx;
+    const engine = room.engine;
+    if (!engine) return { ok: false, error: 'NOT_IN_GAME' };
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return { ok: false, error: 'NOT_IN_GAME' };
+
+    try {
+      let result;
+      const type = String(payload?.type ?? '');
+      switch (type) {
+        case 'play':
+          result = engine.playCard(playerId, String(payload.cardUid), {
+            color: payload.color as never,
+            targetId: payload.targetId as never,
+            cards: payload.cards as never,
+            rewardUid: payload.rewardUid as never,
+            curseUid: payload.curseUid as never,
+          } as never);
+          break;
+        case 'draw':
+          result = engine.draw(playerId);
+          break;
+        case 'pass':
+          result = engine.pass(playerId);
+          break;
+        case 'respond-draw2':
+          result = engine.respondDrawTwo(playerId, { stackCardUid: payload.stackCardUid as string });
+          break;
+        case 'choose-target':
+          result = engine.chooseTarget(playerId, String(payload.targetId));
+          break;
+        case 'choose-color':
+          result = engine.chooseColor(playerId, payload.color as never);
+          break;
+        case 'choose-cards':
+          result = engine.chooseCards(playerId, (payload.cardUids as string[]) ?? []);
+          break;
+        case 'choose-reward':
+          result = engine.chooseReward(playerId, String(payload.ruleUid));
+          break;
+        case 'choose-curse':
+          result = engine.chooseCurse(playerId, String(payload.ruleUid));
+          break;
+        case 'peek': {
+          const cards = engine.peek(playerId, String(payload.targetId));
+          if (!cards) return { ok: false, error: 'Oracle unavailable' };
+          this.pushState(room);
+          return { ok: true, cards };
+        }
+        default:
+          return { ok: false, error: 'UNKNOWN_ACTION' };
+      }
+      if (!result.ok) return { ok: false, error: result.error };
+      this.pushState(room);
+      this.scheduleBot(room, 1000);
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof GameError) return { ok: false, error: e.code };
+      console.error(e);
+      return { ok: false, error: 'SERVER_ERROR' };
+    }
+  }
+
+  /**
+   * Rematch: reset the room to the lobby with the same seats, keeping bots.
+   * Only the host may trigger it, and only once the match has ended.
+   */
+  gameRematch(clientId: string): Ack {
+    const ctx = this.roomOf(clientId);
+    if (!ctx) return { ok: false, error: 'NOT_IN_ROOM' };
+    const { room } = ctx;
+    if (room.hostId !== ctx.playerId) {
+      return { ok: false, error: 'Only the host can start a rematch' };
+    }
+    if (room.phase === 'lobby') return { ok: true };
+    if (room.phase !== 'ended') return { ok: false, error: 'The match is still running' };
+    room.engine = null;
+    room.phase = 'lobby';
+    room.players = room.players.filter((p) => p.connected || p.isBot);
+    room.players.forEach((p, i) => {
+      p.seat = i;
+      p.ready = true;
+    });
+    if (!room.players.some((p) => p.id === room.hostId)) {
+      const host = room.players[0];
+      room.hostId = host?.id ?? '';
+      room.players.forEach((p) => (p.isHost = p.id === room.hostId));
+    }
+    this.lastEventsSent.clear();
+    this.pushLobby(room);
+    return { ok: true };
+  }
+
+  gameLeave(clientId: string): void {
+    const entry = this.bindings.get(clientId);
+    if (!entry) return;
+    const room = this.manager.get(entry.code);
+    if (!room) return;
+    const leaving = room.players.find((p) => p.id === entry.playerId);
+    for (const key of [`${room.code}:${entry.playerId}`, `lobby:${room.code}:${entry.playerId}`]) {
+      this.clearTimer(key);
+    }
+    if (leaving) {
+      if (room.phase === 'lobby') this.manager.removePlayer(room, leaving.id);
+      else {
+        leaving.connected = false;
+        leaving.isBot = true;
+        const st = room.engine?.state.players.find((p) => p.id === leaving.id);
+        if (st) st.isBot = true;
+      }
+    }
+    this.bindings.delete(clientId);
+    this.clientByPlayer.delete(entry.playerId);
+    this.pushLobby(room);
+    this.pushState(room);
+  }
+
+  /** Periodic room reaping; call at a coarse interval. */
+  reap(): void {
+    this.manager.reap();
+  }
+}

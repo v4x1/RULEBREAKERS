@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../lib/store';
+import { getMode } from '../lib/socket';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Field, Logo, Panel } from '../components/ui';
 import { AvatarPlaceholder, AvatarView, readAvatarFile } from '../components/Avatar';
@@ -24,6 +25,9 @@ export function IdentityScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const trimmed = name.trim();
+  // On a static host there is no server to reach, so the game runs on this
+  // device. Say so plainly instead of failing with a connection error.
+  const localMode = getMode() === 'local';
 
   async function onUpload(file: File | undefined) {
     setError(null);
@@ -136,6 +140,13 @@ export function IdentityScreen() {
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
             </Field>
+          )}
+
+          {localMode && (
+            <div className="mode-note">
+              <strong>This device</strong> — no game server is running, so the match
+              happens right here with you and the bots. Same deck and same rules.
+            </div>
           )}
 
           {error && <div className="error-text">{error}</div>}
