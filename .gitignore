@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+.vite
+coverage
+*.log
+.env
+.env.*
+!.env.example
+
+# raw generated art (only the processed assets in public/card-art ship)
+card-art-src/

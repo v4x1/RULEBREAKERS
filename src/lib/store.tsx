@@ -1,0 +1,495 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  AvatarRef,
+  ClientGameState,
+  GameEvent,
+  RoomLobbyState,
+} from '../../shared/types';
+import { emitAck, getSocket, type GamePayload } from './socket';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
+import { audio } from './audio';
+
+export type Screen = 'menu' | 'play' | 'identity' | 'lobby' | 'game' | 'howto' | 'settings';
+
+export interface Toast {
+  id: number;
+  title: string;
+  text: string;
+  style: 'rule' | 'chaos' | 'curse' | 'reward' | 'info' | 'bad';
+}
+
+interface Store {
+  screen: Screen;
+  setScreen: (s: Screen) => void;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => void;
+  identity: { name: string; avatar: AvatarRef } | null;
+  setIdentity: (i: { name: string; avatar: AvatarRef }) => void;
+  room: RoomLobbyState | null;
+  game: ClientGameState | null;
+  playerId: string | null;
+  connection: 'connecting' | 'online' | 'offline';
+  error: string | null;
+  setError: (e: string | null) => void;
+  toasts: Toast[];
+  pushToast: (t: Omit<Toast, 'id'>) => void;
+  dismissToast: (id: number) => void;
+  createRoom: (override?: { name: string; avatar: AvatarRef }) => Promise<string | null>;
+  joinRoom: (code: string, override?: { name: string; avatar: AvatarRef }) => Promise<string | null>;
+  leaveRoom: () => void;
+  toggleReady: () => Promise<void>;
+  addBot: () => Promise<void>;
+  removeBot: (id: string) => Promise<void>;
+  startGame: (options?: { startingHand?: number; cursePool?: 'classic' | 'extended' }) => Promise<string | null>;
+  act: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; cards?: unknown }>;
+  requestRematch: () => Promise<string | null>;
+  nextIntent: 'create' | 'join' | null;
+  setNextIntent: (i: 'create' | 'join' | null) => void;
+  joinCodeDraft: string;
+  setJoinCodeDraft: (c: string) => void;
+  fx: { kind: 'shatter' | 'dark' | 'goblin' | 'chaos'; seq: number } | null;
+}
+
+const StoreCtx = createContext<Store | null>(null);
+
+const SESSION_KEY = 'rulebreakers.session.v1';
+
+interface StoredSession {
+  code: string;
+  playerId: string;
+  name: string;
+  avatar: AvatarRef;
+}
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [screen, setScreenRaw] = useState<Screen>('menu');
+  const [settings, setSettings] = useState<Settings>(() => loadSettings());
+  const [identity, setIdentityRaw] = useState<Store['identity']>(null);
+  const [room, setRoom] = useState<RoomLobbyState | null>(null);
+  const [game, setGame] = useState<ClientGameState | null>(null);
+  const [playerId, setPlayerId] = useState<string | null>(null);
+  const [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [error, setError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [fx, setFx] = useState<Store['fx']>(null);
+  const [nextIntent, setNextIntent] = useState<'create' | 'join' | null>(null);
+  const [joinCodeDraft, setJoinCodeDraft] = useState('');
+  const toastSeq = useRef(1);
+  const seenEvents = useRef<Set<number>>(new Set());
+
+  const setScreen = useCallback((s: Screen) => {
+    setScreenRaw(s);
+    setError(null);
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const setIdentity = useCallback((i: { name: string; avatar: AvatarRef }) => {
+    setIdentityRaw(i);
+  }, []);
+
+  // ---- audio + motion side-effects
+  useEffect(() => {
+    audio.update({
+      sfx: settings.sfx,
+      master: settings.masterVolume,
+      sfxVol: settings.sfxVolume,
+    });
+  }, [settings, screen]);
+
+  useEffect(() => {
+    const reduced = settings.reducedMotion;
+    document.body.classList.toggle('reduced-motion', reduced);
+    document.body.classList.toggle('no-anim', !settings.animations);
+  }, [settings.reducedMotion, settings.animations]);
+
+  useEffect(() => {
+    const body = document.body;
+    body.classList.toggle('ui-compact', settings.cardScale === 'compact');
+    body.classList.toggle('ui-large', settings.cardScale === 'large');
+  }, [settings.cardScale]);
+
+  const pushToast = useCallback((t: Omit<Toast, 'id'>) => {
+    const id = toastSeq.current++;
+    setToasts((prev) => [...prev.slice(-5), { ...t, id }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((x) => x.id !== id));
+    }, 5200);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((x) => x.id !== id));
+  }, []);
+
+  // ---- socket wiring
+  useEffect(() => {
+    const s = getSocket();
+    const onConnect = () => {
+      setConnection('online');
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (raw && !playerId) {
+        try {
+          const session = JSON.parse(raw) as StoredSession;
+          void emitAck('room:rejoin', { code: session.code, playerId: session.playerId }).then(
+            (res) => {
+              if (res.ok && res.room && res.playerId) {
+                setRoom(res.room);
+                setPlayerId(res.playerId);
+                setIdentityRaw({ name: session.name, avatar: session.avatar });
+                if (res.room.phase === 'lobby') setScreenRaw('lobby');
+              } else {
+                localStorage.removeItem(SESSION_KEY);
+              }
+            },
+          );
+        } catch {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      }
+    };
+    const onDisconnect = () => setConnection('offline');
+    const onLobby = (lobby: RoomLobbyState) => {
+      setRoom(lobby);
+      setScreenRaw((cur) => {
+        if (cur === 'game') return cur;
+        if (lobby.phase === 'lobby') return 'lobby';
+        return cur;
+      });
+    };
+    const onState = ({ state, events }: GamePayload) => {
+      setGame(state);
+      setRoom((r) => (r ? { ...r, phase: state.phase === 'ended' ? 'ended' : 'playing' } : r));
+      setScreenRaw('game');
+      for (const ev of events) {
+        if (seenEvents.current.has(ev.seq)) continue;
+        seenEvents.current.add(ev.seq);
+        handleGameEvent(ev, pushToast, settings.sfx);
+        if (ev.type === 'effect:breakdown') setFx({ kind: 'shatter', seq: ev.seq });
+        else if (ev.type === 'chaos:apocalypse') setFx({ kind: 'chaos', seq: ev.seq });
+        else if (ev.type === 'chaos:dark') setFx({ kind: 'dark', seq: ev.seq });
+        else if (ev.type === 'curse:goblin') setFx({ kind: 'goblin', seq: ev.seq });
+      }
+      try {
+        const session = localStorage.getItem(SESSION_KEY);
+        if (session) {
+          const parsed = JSON.parse(session) as StoredSession;
+          if (parsed.playerId === state.youId) return;
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+
+    s.on('connect', onConnect);
+    s.on('disconnect', onDisconnect);
+    s.on('lobby:state', onLobby);
+    s.on('game:state', onState);
+    if (s.connected) onConnect();
+    return () => {
+      s.off('connect', onConnect);
+      s.off('disconnect', onDisconnect);
+      s.off('lobby:state', onLobby);
+      s.off('game:state', onState);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushToast]);
+
+  // persist session when identity/room known
+  const persistSession = useCallback((code: string, pid: string, name: string, avatar: AvatarRef) => {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ code, playerId: pid, name, avatar }));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const createRoom = useCallback(
+    async (override?: { name: string; avatar: AvatarRef }) => {
+      const who = override ?? identity;
+      if (!who) return 'Set your name and avatar first';
+      setIdentityRaw(who);
+      const res = await emitAck('room:create', { name: who.name, avatar: who.avatar });
+      if (!res.ok || !res.room || !res.playerId) return translateError(res.error ?? 'Could not create room');
+      setRoom(res.room);
+      setPlayerId(res.playerId);
+      persistSession(res.room.code, res.playerId, who.name, who.avatar);
+      setScreen('lobby');
+      return null;
+    },
+    [identity, persistSession, setScreen],
+  );
+
+  const joinRoom = useCallback(
+    async (code: string, override?: { name: string; avatar: AvatarRef }) => {
+      const who = override ?? identity;
+      if (!who) return 'Set your name and avatar first';
+      setIdentityRaw(who);
+      const res = await emitAck('room:join', {
+        code: code.toUpperCase().trim(),
+        name: who.name,
+        avatar: who.avatar,
+      });
+      if (!res.ok || !res.room || !res.playerId) {
+        const map: Record<string, string> = {
+          ROOM_NOT_FOUND: 'No room with that code. Double-check the letters!',
+          GAME_IN_PROGRESS: 'That match has already started.',
+          ROOM_FULL: 'That room is full (8 players).',
+          NAME_TAKEN: 'Someone there already has that name.',
+          TIMEOUT: 'The server did not answer. Try again.',
+        };
+        return map[res.error ?? ''] ?? res.error ?? 'Could not join that room';
+      }
+      setRoom(res.room);
+      setPlayerId(res.playerId);
+      persistSession(res.room.code, res.playerId, who.name, who.avatar);
+      setScreen('lobby');
+      return null;
+    },
+    [identity, persistSession, setScreen],
+  );
+
+  const leaveRoom = useCallback(() => {
+    getSocket().emit('game:leave');
+    localStorage.removeItem(SESSION_KEY);
+    setRoom(null);
+    setGame(null);
+    setPlayerId(null);
+    setScreen('menu');
+  }, [setScreen]);
+
+  const toggleReady = useCallback(async () => {
+    if (!room || !playerId) return;
+    const me = room.players.find((p) => p.id === playerId);
+    await emitAck('lobby:ready', !me?.ready);
+  }, [room, playerId]);
+
+  const addBot = useCallback(async () => {
+    await emitAck('lobby:addBot');
+  }, []);
+
+  const removeBot = useCallback(async (id: string) => {
+    await emitAck('lobby:removeBot', id);
+  }, []);
+
+  const startGame = useCallback(
+    async (options?: { startingHand?: number; cursePool?: 'classic' | 'extended' }) => {
+      const res = await emitAck('lobby:start', {
+        startingHand: options?.startingHand ?? 7,
+        cursePool: options?.cursePool ?? 'classic',
+      });
+      return res.ok ? null : translateError(res.error ?? 'Could not start');
+    },
+    [],
+  );
+
+  const act = useCallback(async (payload: Record<string, unknown>) => {
+    return emitAck('game:action', payload);
+  }, []);
+
+  const requestRematch = useCallback(async () => {
+    const res = await emitAck('game:rematch');
+    if (!res.ok) return translateError(res.error ?? 'Could not start a rematch');
+    setGame(null);
+    setScreen('lobby');
+    return null;
+  }, [setScreen]);
+
+  const value = useMemo<Store>(
+    () => ({
+      screen,
+      setScreen,
+      settings,
+      updateSettings,
+      identity,
+      setIdentity,
+      room,
+      game,
+      playerId,
+      connection,
+      error,
+      setError,
+      toasts,
+      pushToast,
+      dismissToast,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      toggleReady,
+      addBot,
+      removeBot,
+      startGame,
+      act,
+      requestRematch,
+      nextIntent,
+      setNextIntent,
+      joinCodeDraft,
+      setJoinCodeDraft,
+      fx,
+    }),
+    [
+      screen,
+      setScreen,
+      settings,
+      updateSettings,
+      identity,
+      setIdentity,
+      room,
+      game,
+      playerId,
+      connection,
+      error,
+      toasts,
+      pushToast,
+      dismissToast,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      toggleReady,
+      addBot,
+      removeBot,
+      startGame,
+      act,
+      requestRematch,
+      nextIntent,
+      joinCodeDraft,
+      fx,
+    ],
+  );
+
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
+}
+
+const ERROR_MESSAGES: Record<string, string> = {
+  ROOM_NOT_FOUND: 'No room with that code. Double-check the letters!',
+  GAME_IN_PROGRESS: 'That match has already started.',
+  ROOM_FULL: 'That room is full (8 players).',
+  NAME_TAKEN: 'Someone there already has that name.',
+  TIMEOUT: 'The server did not answer. Try again.',
+  NOT_IN_ROOM: 'You are not in that room anymore.',
+  NOT_HOST: 'Only the host can do that.',
+};
+
+function translateError(code: string): string {
+  return ERROR_MESSAGES[code] ?? code;
+}
+
+function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sfx: boolean) {
+  const play = (n: Parameters<typeof audio.play>[0]) => {
+    if (sfx) audio.play(n);
+  };
+  switch (ev.type) {
+    case 'rule:activated':
+      push({ title: ev.title ?? 'RULE ACTIVATED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'rule' });
+      play(ev.style === 'reward' ? 'reward' : 'curse');
+      break;
+    case 'rule:destroyed':
+      push({ title: ev.title ?? 'RULE DESTROYED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'rule' });
+      play('curse');
+      break;
+    case 'effect:breakdown':
+      push({ title: 'EFFECT BROKEN', text: `${ev.text ?? ''} The effect could not continue.`, style: 'bad' });
+      play('break');
+      break;
+    case 'effect:punish':
+      push({ title: ev.title ?? 'PUNISHMENT', text: ev.text ?? '', style: 'bad' });
+      break;
+    case 'effect:blocked':
+      push({ title: ev.title ?? 'BLOCKED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'info' });
+      play('reward');
+      break;
+    case 'action:reverse':
+      push({ title: 'ACTION ACTIVATED', text: ev.text ?? 'Reverse — playing direction changed.', style: 'info' });
+      play('card');
+      break;
+    case 'action:draw2':
+    case 'action:draw2-stack':
+    case 'action:draw2-hit':
+      push({ title: ev.title ?? 'DRAW TWO', text: ev.text ?? '', style: 'info' });
+      play('draw');
+      break;
+    case 'action:skip':
+    case 'action:swap':
+    case 'action:steal':
+    case 'card:played':
+      if (ev.text) push({ title: ev.title ?? 'ACTION', text: ev.text, style: 'info' });
+      play('card');
+      break;
+    case 'curse:tick':
+      if (ev.title) push({ title: ev.title, text: ev.text ?? '', style: 'curse' });
+      play('curse');
+      break;
+    case 'curse:goblin':
+      push({ title: ev.title ?? "GOBLIN'S TOUCH", text: ev.text ?? '', style: 'curse' });
+      play('chaos');
+      break;
+    case 'curse:goblin-end':
+      push({ title: ev.title ?? "GOBLIN'S TOUCH ENDED", text: ev.text ?? '', style: 'info' });
+      break;
+    case 'chaos:dark':
+      push({ title: ev.title ?? 'DARK CURSE', text: ev.text ?? '', style: 'chaos' });
+      play('chaos');
+      break;
+    case 'chaos:undark':
+      push({ title: ev.title ?? 'SHADOW PACK REMOVED', text: ev.text ?? '', style: 'info' });
+      break;
+    case 'chaos:apocalypse':
+    case 'chaos:exchange':
+    case 'chaos:massdraw':
+    case 'chaos:fate':
+    case 'chaos:storm':
+    case 'chaos:slate':
+    case 'chaos:trim':
+    case 'chaos:boon':
+    case 'chaos:reversal':
+    case 'chaos:reality':
+      push({ title: ev.title ?? 'CHAOS', text: ev.text ?? '', style: 'chaos' });
+      play('chaos');
+      break;
+    case 'victory:place':
+      push({ title: ev.title ?? 'PLACE', text: ev.text ?? '', style: 'reward' });
+      play('win');
+      break;
+    case 'victory:blocked':
+      push({ title: 'VICTORY BLOCKED', text: ev.text ?? '', style: 'bad' });
+      break;
+    case 'game:ended':
+      push({ title: 'MATCH OVER', text: ev.text ?? '', style: 'info' });
+      play('win');
+      break;
+    case 'draw:empty':
+      push({ title: ev.title ?? 'DRAW PILE', text: ev.text ?? '', style: 'bad' });
+      break;
+    case 'turn:pass':
+    case 'turn:start':
+    case 'draw:voluntary':
+    case 'draw:cards':
+    case 'draw:forced':
+    case 'reward:oracle':
+      break;
+    default:
+      if (ev.title) push({ title: ev.title, text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'info' });
+  }
+}
+
+export function useStore(): Store {
+  const ctx = useContext(StoreCtx);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}
+
+export { DEFAULT_SETTINGS };
