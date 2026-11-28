@@ -5,7 +5,14 @@ import { memo } from 'react';
  * Concentric ellipses give a real rim; the felt carries doodles, the marked
  * card areas, and the two gameplay zones (main pile + effect zone).
  */
-export const TableArt = memo(function TableArt({ blackActive }: { blackActive: boolean }) {
+export const TableArt = memo(function TableArt({
+  blackActive,
+  seats,
+}: {
+  blackActive: boolean;
+  /** seat positions in percent of the table box — anchors are drawn at these points */
+  seats?: { x: number; y: number }[];
+}) {
   const studs = Array.from({ length: 14 }, (_, i) => {
     const angle = (i / 14) * Math.PI * 2 + Math.PI / 14;
     return { x: 600 + Math.cos(angle) * 520, y: 300 + Math.sin(angle) * 268 };
@@ -137,56 +144,19 @@ export const TableArt = memo(function TableArt({ blackActive }: { blackActive: b
         <ellipse cx="600" cy="300" rx="478" ry="243" fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth="52" />
       </g>
 
-      {/* ---- AREA A marking: soft pad behind the two piles ---- */}
-      <g opacity="0.45">
-        <ellipse cx="392" cy="292" rx="196" ry="118" fill="rgba(10,4,18,0.4)" />
+      {/* soft pad behind the card piles (drawn under the HTML piles) */}
+      <g opacity="0.4">
+        <ellipse cx="392" cy="296" rx="192" ry="116" fill="rgba(10,4,18,0.42)" />
         <ellipse
           cx="392"
-          cy="292"
-          rx="196"
-          ry="118"
+          cy="296"
+          rx="192"
+          ry="116"
           fill="none"
-          stroke="rgba(217,197,255,0.26)"
+          stroke="rgba(217,197,255,0.24)"
           strokeWidth="3"
           strokeDasharray="9 13"
         />
-        <text
-          x="392"
-          y="428"
-          textAnchor="middle"
-          fill="rgba(217,197,255,0.5)"
-          fontSize="10.5"
-          letterSpacing="3.2"
-          fontWeight="700"
-        >
-          MAIN PILE
-        </text>
-      </g>
-
-      {/* ---- AREA B marking: effect zone pad ---- */}
-      <g opacity="0.55">
-        <rect
-          x="806"
-          y="150"
-          width="252"
-          height="282"
-          rx="24"
-          fill="rgba(10,4,18,0.44)"
-          stroke="rgba(199,243,107,0.3)"
-          strokeWidth="3"
-          strokeDasharray="9 12"
-        />
-        <text
-          x="932"
-          y="142"
-          textAnchor="middle"
-          fill="rgba(199,243,107,0.62)"
-          fontSize="10.5"
-          letterSpacing="3.2"
-          fontWeight="700"
-        >
-          EFFECT ZONE
-        </text>
       </g>
 
       {/* engraved title on the felt's lower rim */}
@@ -204,6 +174,27 @@ export const TableArt = memo(function TableArt({ blackActive }: { blackActive: b
           RULEBREAKERS
         </text>
       </g>
+
+      {/* illustrated seat plates: painted rings exactly under each avatar */}
+      {(seats ?? []).map((seat, i) => {
+        const cx = (seat.x / 100) * 1200;
+        const cy = (seat.y / 100) * 620;
+        return (
+          <g key={`anchor-${i}`} className="seat-anchor">
+            <circle cx={cx} cy={cy} r="52" fill="rgba(10,4,18,0.4)" />
+            <circle
+              cx={cx}
+              cy={cy}
+              r="52"
+              fill="none"
+              stroke="rgba(217,197,255,0.4)"
+              strokeWidth="2.5"
+              strokeDasharray="6 8"
+            />
+            <circle cx={cx} cy={cy} r="44" fill="none" stroke="rgba(199,243,107,0.16)" strokeWidth="2" />
+          </g>
+        );
+      })}
 
       {/* decorative gummy confetti resting on the felt */}
       <g>

@@ -48,7 +48,7 @@ export const CardView = memo(function CardView({
         onClick={onClick}
         title={title ?? 'Hidden card'}
       >
-        <span className="back-mark">RB</span>
+        <CardBackArt />
       </div>
     );
   }
@@ -144,6 +144,7 @@ export const CardView = memo(function CardView({
       {(def.category === 'number' || def.category === 'action') && def.color && (
         <span className={`color-pip ${def.color}`} title={def.color} />
       )}
+      {def.category === 'action' && <span className="card-stamp">ACTION</span>}
       {card.tint && card.tint !== def.color && (
         <div
           style={{
@@ -169,10 +170,45 @@ export function CardByDefId({ defId, ...rest }: { defId: string } & Omit<CardPro
   return <CardView card={{ uid: `preview-${defId}`, defId: def.id }} {...rest} />;
 }
 
+/** Woven emblem printed on the back of every card. */
+function CardBackArt() {
+  return (
+    <svg className="back-art" viewBox="0 0 100 146" aria-hidden="true">
+      <defs>
+        <linearGradient id="backGold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fff0b8" />
+          <stop offset="50%" stopColor="#ffc93c" />
+          <stop offset="100%" stopColor="#c4890c" />
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="#d9c5ff" strokeWidth="2" opacity="0.4">
+        <ellipse cx="50" cy="73" rx="32" ry="46" strokeDasharray="3 7" />
+        <circle cx="50" cy="73" r="21" strokeDasharray="2 6" opacity="0.7" />
+      </g>
+      <path
+        d="M50 44l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z"
+        fill="url(#backGold)"
+        stroke="#1b0b2b"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path d="M46 66l4-1 3 3-3 4-4-1z" fill="#3a1a5c" opacity="0.7" />
+      <g fill="#c7f36b" opacity="0.85">
+        <circle cx="22" cy="34" r="2.2" />
+        <circle cx="78" cy="106" r="2" />
+        <path d="M78 34l1.6 3.6 3.8.5-2.8 2.6.8 3.8-3.4-2-3.4 2 .8-3.8-2.8-2.6 3.8-.5z" />
+      </g>
+      <text x="50" y="120" textAnchor="middle" fill="#eadcff" fontSize="8.5" fontWeight="700" letterSpacing="2.2" opacity="0.8">
+        RULEBREAKERS
+      </text>
+    </svg>
+  );
+}
+
 export function CardBack({ size = 'normal', count, label }: { size?: CardSize; count?: number; label?: string }) {
   return (
     <div className={`card card-back ${size === 'normal' ? '' : size}`}>
-      <span className="back-mark">RB</span>
+      <CardBackArt />
       {count !== undefined && (
         <span
           style={{

@@ -122,6 +122,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.body.classList.toggle('no-anim', !settings.animations);
   }, [settings.reducedMotion, settings.animations]);
 
+  useEffect(() => {
+    const body = document.body;
+    body.classList.toggle('ui-compact', settings.cardScale === 'compact');
+    body.classList.toggle('ui-large', settings.cardScale === 'large');
+  }, [settings.cardScale]);
+
   const pushToast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = toastSeq.current++;
     setToasts((prev) => [...prev.slice(-5), { ...t, id }]);

@@ -171,7 +171,10 @@ export function GameScreen() {
       {/* ---------------- table ---------------- */}
       <div className="table-stage">
         <div className="table-wrap">
-          <TableArt blackActive={game.blackActive} />
+          <TableArt
+            blackActive={game.blackActive}
+            seats={[...opponentSeats.map((o) => o.pos), { x: 50, y: 92 }]}
+          />
 
           {/* opponent seats */}
           <div className="seats">

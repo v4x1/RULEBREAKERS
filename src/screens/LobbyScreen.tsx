@@ -67,6 +67,16 @@ export function LobbyScreen() {
             </Btn>
           </div>
 
+          <div className="lobby-progress" aria-hidden="true">
+            <div
+              className="lobby-progress-fill"
+              style={{ width: `${Math.round((room.players.filter((p) => p.ready).length / 8) * 100)}%` }}
+            />
+            <span className="lobby-progress-text">
+              {room.players.filter((p) => p.ready).length} of {room.players.length} ready
+            </span>
+          </div>
+
           <div className="lobby-grid">
             {slots.map((p, i) =>
               p ? (
@@ -99,7 +109,10 @@ export function LobbyScreen() {
                 </div>
               ) : (
                 <div key={`empty-${i}`} className="lobby-empty">
-                  empty seat
+                  <span className="lobby-empty-glyph" aria-hidden="true">
+                    +
+                  </span>
+                  <span>empty seat</span>
                 </div>
               ),
             )}

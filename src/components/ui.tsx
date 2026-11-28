@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { LogoScene } from './LogoScene';
 
 export function Btn({
   children,
@@ -184,20 +185,24 @@ export function Ambient() {
 }
 
 export function Logo({ onClick, small }: { onClick?: () => void; small?: boolean }) {
+  // The animation is identical on hover: it never speeds up or changes shape.
   return (
-    <div
-      className="logo-wrap"
-      onClick={onClick}
-      style={{ cursor: onClick ? 'pointer' : 'default', marginBottom: small ? -6 : 4 }}
-      title="RULEBREAKERS"
-    >
-      <img
-        className="logo-img"
-        src="/logo.png"
-        alt="RULEBREAKERS"
-        style={small ? { width: 'min(330px, 68vw)' } : undefined}
-        draggable={false}
-      />
+    <div className="logo-stage">
+      <LogoScene />
+      <div
+        className="logo-wrap"
+        onClick={onClick}
+        style={{ cursor: onClick ? 'pointer' : 'default', marginBottom: small ? -6 : 4 }}
+        title="RULEBREAKERS"
+      >
+        <img
+          className="logo-img"
+          src="/logo.png"
+          alt="RULEBREAKERS"
+          style={small ? { width: 'min(330px, 68vw)' } : undefined}
+          draggable={false}
+        />
+      </div>
     </div>
   );
 }

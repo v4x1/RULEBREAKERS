@@ -352,3 +352,78 @@
   text-overflow: ellipsis;
   z-index: 6;
 }
+
+/* ------------------------------------------------------------------ */
+/* Extra card art detail                                             */
+/* ------------------------------------------------------------------ */
+.card-back {
+  background:
+    radial-gradient(70% 60% at 50% 34%, rgba(196, 150, 255, 0.35), transparent 62%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.055) 0 5px, transparent 5px 10px),
+    linear-gradient(160deg, #6b45ad 0%, #452a75 42%, #24103c 100%);
+}
+.card-back .back-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.card-back .back-art text {
+  opacity: 0.55;
+}
+.card.tiny .back-art text,
+.card.small .back-art text {
+  display: none;
+}
+.card.card-back::before {
+  /* keep the sheen but weaker so the emblem reads */
+  opacity: 0.45;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.05) 30%, transparent 52%);
+}
+
+/* a small stamped label on action cards */
+.card-stamp {
+  position: absolute;
+  top: 4px;
+  right: -16px;
+  transform: rotate(38deg);
+  font-size: calc(var(--w) * 0.085);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 4;
+}
+.card.tiny .card-stamp,
+.card.small .card-stamp {
+  display: none;
+}
+
+/* richer vignette + inner bevel on every face */
+.card .card-inner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% 120%, rgba(0, 0, 0, 0.28), transparent 55%),
+    radial-gradient(120% 90% at 50% -10%, rgba(255, 255, 255, 0.16), transparent 48%);
+  pointer-events: none;
+  z-index: 0;
+}
+.card .card-inner > * {
+  position: relative;
+  z-index: 1;
+}
+.card.c-curse .card-inner::after {
+  background:
+    radial-gradient(120% 90% at 50% 120%, rgba(120, 20, 160, 0.35), transparent 58%),
+    radial-gradient(120% 90% at 50% -6%, rgba(226, 170, 255, 0.24), transparent 46%);
+}
+.card.c-chaos .card-inner::after {
+  background:
+    radial-gradient(120% 90% at 50% 120%, rgba(255, 60, 60, 0.24), transparent 58%),
+    radial-gradient(120% 90% at 50% -6%, rgba(255, 220, 140, 0.24), transparent 46%);
+}

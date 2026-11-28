@@ -5,6 +5,11 @@ import { Ambient, Btn, Field, Logo, Panel } from '../components/ui';
 import { AvatarArt, AvatarView, BUILTIN_AVATARS } from '../components/Avatar';
 import type { AvatarRef } from '../../shared/types';
 
+const FUN_NAMES = [
+  'Gloopster', 'Zogzilla', 'Muffinhead', 'Nibbles', 'Fizzbang', 'Chompy', 'Wispy', 'Tuffluck',
+  'Sparkplug', 'Grumbleton', 'Biterling', 'Bubblegum',
+];
+
 export function IdentityScreen() {
   const {
     settings,
@@ -134,7 +139,21 @@ export function IdentityScreen() {
           </Field>
 
           <div className="field">
-            <span className="field-label">Pick a cartoon avatar</span>
+            <span className="field-row">
+              <span className="field-label">Pick a cartoon avatar</span>
+              <button
+                className="shuffle-btn"
+                type="button"
+                onClick={() => {
+                  audio.play('hover');
+                  const pick = BUILTIN_AVATARS[Math.floor(Math.random() * BUILTIN_AVATARS.length)];
+                  setAvatar({ kind: 'builtin', id: pick });
+                  if (!trimmed) setName(FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)]);
+                }}
+              >
+                <span aria-hidden="true">🎲</span> Surprise me
+              </button>
+            </span>
             <div className="avatar-grid">
               {BUILTIN_AVATARS.map((id) => (
                 <button

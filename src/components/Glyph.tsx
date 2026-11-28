@@ -1,9 +1,7 @@
 import type { JSX } from 'react';
 
 const S = (props: { children: JSX.Element | JSX.Element[]; vb?: string }) => (
-  <svg viewBox={props.vb ?? '0 0 64 64'} width="100%" height="100%" aria-hidden="true">
-    {props.children}
-  </svg>
+  <g data-vb={props.vb ?? '0 0 64 64'}>{props.children}</g>
 );
 
 /** Hand-drawn cartoon glyph set. Every symbol is original vector art. */
@@ -41,15 +39,24 @@ export function Glyph({ name, className }: { name: string; className?: string })
     ),
     steal: (
       <S>
-        <path d="M20 40 v-8 a5 5 0 0 1 10 0 v8" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M30 38 v-14 a5 5 0 0 1 10 0 v14" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M40 36 v-8 a5 5 0 0 1 10 0 v14 a14 14 0 0 1 -14 14 h-4 a16 16 0 0 1 -14 -10 l-4 -9" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* stacked cards */}
+        <rect x="28" y="30" width="22" height="28" rx="4" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="3.6" transform="rotate(10 39 44)" />
+        <rect x="24" y="12" width="20" height="26" rx="4" fill="currentColor" fillOpacity="0.6" stroke="currentColor" strokeWidth="3.6" transform="rotate(-12 34 25)" />
+        {/* grabbing arm pulling the top card away */}
+        <path d="M12 52c2-10 8-16 16-18" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" />
+        <path d="M12 52l-3 8M12 52l8 4" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" />
+        {/* motion ticks */}
+        <path d="M48 10l6-4M50 18l7-1" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
       </S>
     ),
     prison: (
       <S>
-        <rect x="15" y="16" width="34" height="34" rx="7" fill="none" stroke="currentColor" strokeWidth="4.5" />
-        <path d="M24 18 v30 M32 18 v30 M40 18 v30" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+        <rect x="14" y="14" width="36" height="36" rx="8" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="4.5" />
+        <path d="M23 17 v30 M32 17 v30 M41 17 v30" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" />
+        {/* heavy top bar + bolt heads */}
+        <path d="M15 15h34" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="19" cy="47" r="2" fill="currentColor" />
+        <circle cx="45" cy="47" r="2" fill="currentColor" />
       </S>
     ),
     lock: (
@@ -61,8 +68,11 @@ export function Glyph({ name, className }: { name: string; className?: string })
     ),
     weight: (
       <S>
-        <path d="M32 12 l16 10 v18 l-16 10 l-16 -10 v-18 z" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
-        <text x="32" y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="currentColor">1</text>
+        {/* a chunky iron weight with a ring handle */}
+        <path d="M20 22h24l7 32H13z" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="round" />
+        <path d="M20 22l-4-7h32l-4 7" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="3.4" strokeLinejoin="round" />
+        <path d="M32 6a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
+        <text x="32" y="47" textAnchor="middle" fontSize="15" fontWeight="700" fill="currentColor" stroke="none">1</text>
       </S>
     ),
     eye: (
@@ -92,17 +102,22 @@ export function Glyph({ name, className }: { name: string; className?: string })
     ),
     moon: (
       <S>
-        <path d="M39 10 a24 24 0 1 0 8 42 a19 19 0 0 1 -8 -42 z" fill="currentColor" fillOpacity="0.85" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
-        <circle cx="20" cy="18" r="2" fill="currentColor" />
-        <circle cx="48" cy="47" r="2.5" fill="currentColor" />
+        <circle cx="32" cy="32" r="23" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="2.6" strokeDasharray="3 6" />
+        <path d="M40 9a25 25 0 1 0 15 37a20 20 0 0 1 -15 -37z" fill="currentColor" fillOpacity="0.9" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+        <circle cx="30" cy="26" r="3.4" fill="currentColor" fillOpacity="0.25" />
+        <circle cx="28" cy="42" r="2.2" fill="currentColor" fillOpacity="0.25" />
+        <path d="M52 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="currentColor" opacity="0.8" />
       </S>
     ),
     coins: (
       <S>
-        <ellipse cx="26" cy="42" rx="13" ry="7" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="4" />
-        <ellipse cx="38" cy="30" rx="13" ry="7" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="4" />
-        <ellipse cx="26" cy="22" rx="13" ry="7" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="4" />
-        <path d="M13 22 v8 M39 30 v8" stroke="currentColor" strokeWidth="4" />
+        <ellipse cx="24" cy="44" rx="13" ry="6.5" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="3.6" />
+        <path d="M11 30v14a13 6.5 0 0 0 26 0V30" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="3.6" />
+        <ellipse cx="40" cy="38" rx="13" ry="6.5" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="3.6" />
+        <path d="M27 24v14a13 6.5 0 0 0 26 0V24" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="3.6" />
+        <ellipse cx="24" cy="24" rx="13" ry="6.5" fill="currentColor" fillOpacity="0.34" stroke="currentColor" strokeWidth="3.6" />
+        <ellipse cx="40" cy="18" rx="13" ry="6.5" fill="currentColor" fillOpacity="0.34" stroke="currentColor" strokeWidth="3.6" />
+        <path d="M37 16h6M32 22h6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </S>
     ),
     mirror: (
@@ -114,31 +129,49 @@ export function Glyph({ name, className }: { name: string; className?: string })
     ),
     leech: (
       <S>
-        <path d="M32 52 q-14 -10 -14 -22 a14 14 0 0 1 28 0 q0 12 -14 22 z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="4.5" strokeLinejoin="round" />
-        <circle cx="26" cy="30" r="2.6" fill="currentColor" />
-        <circle cx="38" cy="30" r="2.6" fill="currentColor" />
-        <path d="M27 38 q5 4 10 0" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+        {/* segmented worm curling upward, with a drop of stolen life */}
+        <path
+          d="M20 56c-8-8-4-16 3-18c8-2 12 3 12 8c0 5-5 7-9 5c-3-2-3-6 0-8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+        <path d="M14 50c-3-3-3-8 1-11" fill="none" stroke="currentColor" strokeWidth="2.2" opacity="0.6" />
+        <circle cx="44" cy="20" r="8" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="3.2" />
+        <path d="M44 8c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z" fill="currentColor" />
+        <path d="M40 32l-2 5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
       </S>
     ),
     wanted: (
       <S>
-        <path d="M32 9 l7 15 l16 2 l-12 11 l3 16 l-14 -8 l-14 8 l3 -16 l-12 -11 l16 -2 z" fill="currentColor" fillOpacity="0.85" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
+        {/* poster with a face */}
+        <path d="M18 8h28v44l-14-6l-14 6z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="3.4" strokeLinejoin="round" />
+        <circle cx="32" cy="25" r="7" fill="none" stroke="currentColor" strokeWidth="3.2" />
+        <circle cx="29.4" cy="24" r="1.6" fill="currentColor" />
+        <circle cx="34.6" cy="24" r="1.6" fill="currentColor" />
+        <path d="M28 41q4 3 8 0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <path d="M24 35l16 12M40 35L24 47" stroke="currentColor" strokeWidth="2.4" opacity="0.7" />
+        <path d="M14 12l-6-4M50 12l6-4" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </S>
     ),
     goblin: (
       <S>
-        <path d="M18 20 q-8 -2 -9 8 q8 2 11 -3" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
-        <path d="M46 20 q8 -2 9 8 q-8 2 -11 -3" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
-        <circle cx="32" cy="34" r="17" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="4" />
-        <circle cx="25" cy="31" r="3" fill="currentColor" />
-        <circle cx="39" cy="31" r="3" fill="currentColor" />
-        <path d="M24 41 q8 7 16 0" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M17 21q-11-1-11 11q10 2 14-5" fill="currentColor" fillOpacity="0.45" stroke="currentColor" strokeWidth="3.4" strokeLinejoin="round" />
+        <path d="M47 21q11-1 11 11q-10 2-14-5" fill="currentColor" fillOpacity="0.45" stroke="currentColor" strokeWidth="3.4" strokeLinejoin="round" />
+        <path d="M32 14c11 0 19 8 19 19c0 12-9 20-19 20S13 45 13 33c0-11 8-19 19-19z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="3.8" />
+        <ellipse cx="25" cy="31" rx="3.6" ry="4.2" fill="currentColor" />
+        <ellipse cx="39" cy="31" rx="3.6" ry="4.2" fill="currentColor" />
+        <path d="M22 42q10 9 20 0q-10 5-20 0z" fill="currentColor" />
+        <path d="M26 42l1.6 4 1.6-4M36 42l1.6 4 1.6-4" fill="currentColor" />
       </S>
     ),
     shield: (
       <S>
-        <path d="M32 8 l20 7 v17 q0 15 -20 24 q-20 -9 -20 -24 v-17 z" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M23 33 l7 7 l13 -15" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M32 6 l21 7 v18 q0 16 -21 25 q-21 -9 -21 -25 v-18 z" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="3.8" strokeLinejoin="round" />
+        <path d="M32 12 l14 5 v14 q0 11 -14 18 q-14 -7 -14 -18 v-14 z" fill="none" stroke="currentColor" strokeWidth="2.2" opacity="0.55" />
+        <path d="M22 33 l7 7 l13 -15" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M32 3v4M12 9l3 1M52 9l-3 1" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </S>
     ),
     double: (
@@ -256,7 +289,9 @@ export function Glyph({ name, className }: { name: string; className?: string })
 
   return (
     <span className={className ? `glyph ${className}` : 'glyph'} aria-hidden="true">
-      {art[name] ?? art.fate}
+      <svg viewBox="0 0 64 64" width="100%" height="100%" style={{ display: 'block' }}>
+        {art[name] ?? art.fate}
+      </svg>
     </span>
   );
 }

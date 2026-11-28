@@ -21,7 +21,10 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Music</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-lime" aria-hidden="true">♫</span>
+                Music
+              </div>
               <div className="settings-desc">Playful looping cartoon soundtrack</div>
             </div>
             <Switch
@@ -37,7 +40,10 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Sound effects</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-pink" aria-hidden="true">✦</span>
+                Sound effects
+              </div>
               <div className="settings-desc">Cards, curses and chaos impacts</div>
             </div>
             <Switch
@@ -52,7 +58,10 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Animations</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-blue" aria-hidden="true">✧</span>
+                Animations
+              </div>
               <div className="settings-desc">Card flights, flips and shatter effects</div>
             </div>
             <Switch
@@ -64,7 +73,10 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Reduced motion</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-purple" aria-hidden="true">☾</span>
+                Reduced motion
+              </div>
               <div className="settings-desc">Calms the logo and all transitions</div>
             </div>
             <Switch
@@ -76,7 +88,9 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Master volume</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-lime" aria-hidden="true">◍</span>
+                Master volume</div>
               <div className="settings-desc">{Math.round(settings.masterVolume * 100)}%</div>
             </div>
             <input
@@ -92,7 +106,9 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Music volume</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-pink" aria-hidden="true">♫</span>
+                Music volume</div>
               <div className="settings-desc">{Math.round(settings.musicVolume * 100)}%</div>
             </div>
             <input
@@ -108,7 +124,9 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Effects volume</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-blue" aria-hidden="true">✦</span>
+                Effects volume</div>
               <div className="settings-desc">{Math.round(settings.sfxVolume * 100)}%</div>
             </div>
             <input
@@ -124,7 +142,10 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Tooltips</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-purple" aria-hidden="true">!</span>
+                Tooltips
+              </div>
               <div className="settings-desc">Hover hints on cards and rules</div>
             </div>
             <Switch
@@ -136,17 +157,23 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
-              <div className="settings-label">Interface scale</div>
+              <div className="settings-label">
+                <span className="settings-icon tone-lime" aria-hidden="true">⤢</span>
+                Interface scale
+              </div>
               <div className="settings-desc">Sizing of cards on the table</div>
             </div>
             <Segmented
-              value="normal"
+              value={settings.cardScale}
               options={[
                 { value: 'compact', label: 'Compact' },
                 { value: 'normal', label: 'Normal' },
                 { value: 'large', label: 'Large' },
               ]}
-              onChange={() => undefined}
+              onChange={(v) => {
+                updateSettings({ cardScale: v as 'compact' | 'normal' | 'large' });
+                audio.play('click');
+              }}
             />
           </div>
 
@@ -158,10 +185,7 @@ export function SettingsScreen() {
             <Btn
               variant="lime"
               size="small"
-              onClick={() => {
-                audio.play('win');
-                updateSettings({ showTooltips: true });
-              }}
+              onClick={() => audio.play('win')}
             >
               Test sound
             </Btn>

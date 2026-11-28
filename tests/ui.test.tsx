@@ -206,10 +206,14 @@ describe('UI smoke tests', () => {
     cleanup();
   });
 
-  it('renders the illustrated table with two gameplay areas', () => {
-    const { container } = render(<TableArt blackActive={false} />);
+  it('renders the illustrated table with painted seat anchors', () => {
+    const { container } = render(
+      <TableArt blackActive={false} seats={[{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 92 }]} />,
+    );
     expect(container.querySelector('svg.table-svg')).toBeTruthy();
-    expect(container.innerHTML).toContain('EFFECT ZONE');
+    // three painted seat plates
+    const anchors = container.querySelectorAll('.seat-anchor');
+    expect(anchors.length).toBe(3);
     cleanup();
   });
 
@@ -223,7 +227,8 @@ describe('UI smoke tests', () => {
     expect(container.querySelectorAll('.hand-card').length).toBe(3);
     expect(container.querySelector('.area-A')).toBeTruthy();
     expect(container.querySelector('.area-B')).toBeTruthy();
-    expect(screen.getByText('EFFECT ZONE')).toBeTruthy();
+    // the effect zone caption is painted by CSS, so assert on structure
+    expect(container.querySelectorAll('.area-B .effect-list').length).toBe(1);
     cleanup();
   });
 

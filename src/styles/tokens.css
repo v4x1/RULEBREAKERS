@@ -39,6 +39,10 @@
   --shadow-soft: 0 12px 0 rgba(0, 0, 0, 0.35), 0 18px 30px rgba(0, 0, 0, 0.3);
   --shadow-pop: 0 8px 0 rgba(0, 0, 0, 0.4);
   --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 32%, rgba(255, 255, 255, 0) 55%);
+  /* inner bevel used on every gummy surface */
+  --bevel: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -6px 0 rgba(0, 0, 0, 0.18);
+  --bevel-strong: inset 0 4px 0 rgba(255, 255, 255, 0.62), inset 0 -8px 0 rgba(0, 0, 0, 0.22);
+  --ink-soft: #2a1440;
 
   --font: 'Fredoka Variable', 'Fredoka', 'Baloo 2', 'Nunito', system-ui, -apple-system,
     'Segoe UI', sans-serif;
@@ -48,6 +52,24 @@
 
   --card-w: 92px;
   --card-h: 134px;
+}
+
+/* Interface scale — controlled by Settings → Interface scale */
+body.ui-compact {
+  --card-w: 78px;
+  --card-h: 114px;
+}
+body.ui-large {
+  --card-w: 106px;
+  --card-h: 154px;
+}
+body.ui-compact .game-screen .card.large {
+  --w: 92px;
+  --h: 134px;
+}
+body.ui-large .game-screen .card.large {
+  --w: 130px;
+  --h: 190px;
 }
 
 * {

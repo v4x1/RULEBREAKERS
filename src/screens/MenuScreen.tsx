@@ -15,9 +15,20 @@ export function MenuScreen() {
     <div className="screen">
       <Ambient />
       <Confetti count={20} />
-      <div className="screen-inner" style={{ paddingTop: '2vh', paddingBottom: 24 }}>
+      <div className="screen-inner" style={{ paddingTop: '1.5vh', paddingBottom: 24 }}>
         <Logo />
-        <p className="tagline">Break the rules · ruine tes amis</p>
+        <div className="menu-chips">
+          <span className="menu-chip">
+            <Glyph name="fate" /> 2–8 players
+          </span>
+          <span className="menu-chip">
+            <Glyph name="goblin" /> Curses &amp; chaos
+          </span>
+          <span className="menu-chip">
+            <Glyph name="moon" /> 5th colour
+          </span>
+        </div>
+        <p className="tagline">Break the rules · ruin your friends</p>
 
         <div className="menu-buttons">
           <Btn variant="lime" size="mega" onClick={() => go('play')}>
@@ -40,18 +51,7 @@ export function MenuScreen() {
           </Btn>
         </div>
 
-        <div
-          style={{
-            marginTop: 20,
-            display: 'flex',
-            gap: 10,
-            alignItems: 'center',
-            fontSize: 11,
-            color: 'rgba(217,197,255,0.55)',
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
-          }}
-        >
+        <div className="menu-status">
           <span
             style={{
               width: 8,

@@ -2,6 +2,8 @@ import { useStore } from '../lib/store';
 import { Ambient, Btn, Logo, Panel } from '../components/ui';
 import { AvatarView } from '../components/Avatar';
 
+const MEDALS = ['🥇', '🥈', '🥉'];
+
 export function ResultScreen() {
   const { game, leaveRoom, requestRematch, playerId, room, pushToast } = useStore();
   if (!game) return null;
@@ -27,12 +29,24 @@ export function ResultScreen() {
               : 'Final rankings'}
           </p>
 
+          <div className={`results-crown ${ranked.length ? 'show' : ''}`}>
+            <span className="results-crown-star" aria-hidden="true">★</span>
+          </div>
+
           <div className="results-list">
             {ranked.map((w) => {
               const p = game.players.find((x) => x.id === w.playerId);
               return (
-                <div key={w.playerId} className={`result-row ${w.place === 1 ? 'first' : ''}`}>
-                  <span className="result-place">#{w.place}</span>
+                <div
+                  key={w.playerId}
+                  className={`result-row ${w.place === 1 ? 'first' : ''} ${
+                    w.playerId === game.youId ? 'you' : ''
+                  }`}
+                >
+                  <span className="result-place">
+                    {MEDALS[w.place - 1] ?? `#${w.place}`}
+                    <span className="result-rank">#{w.place}</span>
+                  </span>
                   <span
                     style={{
                       width: 38,
@@ -51,7 +65,7 @@ export function ResultScreen() {
                     {w.playerId === game.youId ? ' (you)' : ''}
                   </span>
                   <div className="spacer" />
-                  {w.place === 1 && <span style={{ fontSize: 18 }}>👑</span>}
+                  {w.place === 1 && <span className="result-crown">👑</span>}
                 </div>
               );
             })}

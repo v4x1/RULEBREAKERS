@@ -7,6 +7,8 @@ export interface Settings {
   musicVolume: number;
   sfxVolume: number;
   showTooltips: boolean;
+  /** Size of cards on the table. Real CSS scale, not cosmetic. */
+  cardScale: 'compact' | 'normal' | 'large';
   nickname: string;
   avatar: string;
 }
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.35,
   sfxVolume: 0.7,
   showTooltips: true,
+  cardScale: 'normal',
   nickname: '',
   avatar: 'bubble',
 };
