@@ -1641,3 +1641,52 @@ h2 {
   font-family: var(--hand);
   font-size: 16px;
 }
+
+/* ---------------------------------------------------- crash fallback */
+/* Shown only if rendering throws, so a failure is never a blank page. */
+.crash-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(115% 78% at 50% -6%, #53308c 0%, #311a4f 38%, #1b0d2c 100%);
+  color: var(--cream);
+}
+.crash-screen h1 {
+  font-size: 22px;
+  color: var(--lime);
+}
+.crash-screen p {
+  font-size: 14px;
+  opacity: 0.85;
+  max-width: 44ch;
+}
+.crash-screen pre {
+  max-width: min(680px, 92vw);
+  overflow-x: auto;
+  font-size: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 2px solid rgba(217, 197, 255, 0.2);
+  color: #ffb3c1;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.crash-screen button {
+  margin-top: 4px;
+  padding: 11px 24px;
+  border-radius: 999px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #e2ff9f, var(--lime) 45%, #93c62f);
+  color: #1f3206;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 6px 0 #47680f;
+  cursor: pointer;
+}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+// Imported through the bundler so the URL respects the deploy base path.
+import logoUrl from '../assets/logo.png';
 
 export function Btn({
   children,
@@ -218,7 +220,7 @@ export function Logo({ onClick, small }: { onClick?: () => void; small?: boolean
       >
         <img
           className="logo-img"
-          src="/logo.png"
+          src={logoUrl}
           alt="RULEBREAKERS"
           style={small ? { width: 'min(330px, 68vw)' } : undefined}
           draggable={false}

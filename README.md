@@ -22,8 +22,29 @@ to try the whole game.
 ```bash
 npm run build      # type-check + production bundle
 npm start          # serve dist/ + Socket.IO on :3000
-npm test           # 67 engine, protocol, UI and end-to-end tests
+npm test           # engine, protocol, UI, audio and end-to-end tests
 ```
+
+---
+
+## Deploying to GitHub Pages
+
+The site is a static SPA, so it can be hosted on Pages — but **Page hosting cannot run
+the Socket.IO server**. A Pages deployment gives you the menu, identity screen, How to
+Play, Settings and the card art; creating or joining a room needs a reachable game
+server.
+
+`.github/workflows/deploy-pages.yml` builds and publishes `dist/` on every push to
+`main`. In the repository settings set **Pages → Source → GitHub Actions** (the legacy
+"deploy from a branch" mode serves the raw TypeScript and renders a white screen).
+
+`vite.config.ts` uses a relative `base` by default so the build runs from any subpath;
+the workflow overrides it with `BASE_PATH=/<repo>/` for the project site. If you host
+the client separately from the game server, point it at the server with `VITE_SERVER_URL`
+at build time (or `globalThis.__RB_SERVER_URL` at runtime).
+
+To play the real multiplayer game online, deploy the Node server (Railway, Render, Fly,
+a VPS…) and build the client with `VITE_SERVER_URL=https://your-server`.
 
 ---
 

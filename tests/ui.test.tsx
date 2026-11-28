@@ -115,7 +115,10 @@ describe('UI smoke tests', () => {
       </StoreProvider>,
     );
     const logo = screen.getByAltText('RULEBREAKERS') as HTMLImageElement;
-    expect(logo.src).toContain('/logo.png');
+    // The logo is imported through the bundler, so the URL is hashed and
+    // respects the deploy base path (e.g. GitHub Pages project sites).
+    expect(logo.src).toContain('logo');
+    expect(logo.getAttribute('alt')).toBe('RULEBREAKERS');
     // Main menu: logo + three labelled action buttons.
     expect(screen.getByRole('button', { name: /^Play/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /How to play/ })).toBeTruthy();
