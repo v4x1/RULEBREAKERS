@@ -1,0 +1,853 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import type { Card, ClientGameState, Color } from '../../shared/types';
+import { RULE_DEFS, STANDARD_COLORS, getCardDef } from '../../shared/catalogue';
+import { useStore } from '../lib/store';
+import { audio } from '../lib/audio';
+import { TableArt } from '../components/TableArt';
+import { CardView, CardBack } from '../components/Card';
+import { Glyph } from '../components/Glyph';
+import { AvatarView } from '../components/Avatar';
+import { Btn, Modal } from '../components/ui';
+import { ResultScreen } from './ResultScreen';
+
+const COLOR_HEX: Record<string, string> = {
+  red: '#ff4f6d',
+  blue: '#43b6ff',
+  green: '#55d97b',
+  yellow: '#ffd23f',
+  black: '#8b5cf6',
+};
+
+/**
+ * Opponents are arranged along a horseshoe: down the left rim, across the top,
+ * then down the right rim. The local player owns the bottom edge.
+ * Ordered clockwise from the local player's left.
+ */
+function seatPositions(count: number): { x: number; y: number }[] {
+  const opponents = Math.max(0, count - 1);
+  const positions: { x: number; y: number }[] = [];
+  for (let i = 0; i < opponents; i++) {
+    const t = opponents === 1 ? 0.5 : i / (opponents - 1);
+    // angle from 200° (bottom-left) around the top to -20° (bottom-right)
+    const angle = Math.PI * (1.13 - 1.26 * t);
+    const rx = 41;
+    const ry = 40;
+    const x = 50 - Math.cos(angle) * rx;
+    const y = 50 - Math.sin(angle) * ry;
+    positions.push({ x, y });
+  }
+  return positions;
+}
+
+export function GameScreen() {
+  const { game, act, leaveRoom, settings, pushToast, fx } = useStore();
+  const [selected, setSelected] = useState<Card | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [peek, setPeek] = useState<{ name: string; cards: Card[] } | null>(null);
+  const [shake, setShake] = useState(false);
+  const lastTopUid = useRef<string | null>(null);
+  const [incoming, setIncoming] = useState<{ card: Card; id: number } | null>(null);
+  const [trimMode, setTrimMode] = useState<string[]>([]);
+
+  const me = game?.players.find((p) => p.id === game.youId);
+
+  // animate cards arriving on the discard pile
+  useEffect(() => {
+    if (!game?.topCard) return;
+    if (lastTopUid.current && lastTopUid.current !== game.topCard.uid) {
+      setIncoming({ card: game.topCard, id: Date.now() });
+      audio.play(getCardDef(game.topCard.defId).category === 'action' ? 'card' : 'card');
+      const t = window.setTimeout(() => setIncoming(null), 700);
+      return () => window.clearTimeout(t);
+    }
+    lastTopUid.current = game.topCard.uid;
+  }, [game?.topCard]);
+
+  useEffect(() => {
+    if (game) lastTopUid.current = game.topCard?.uid ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.code]);
+
+  // special visuals driven by server FX signals
+  const [fxVisible, setFxVisible] = useState<{ kind: string; seq: number } | null>(null);
+  useEffect(() => {
+    if (!fx) return;
+    setFxVisible(fx);
+    const t = window.setTimeout(() => setFxVisible(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [fx]);
+
+  const pending = game?.pending;
+  const myPending = pending && pending.playerId === game?.youId ? pending : null;
+
+  const canPlay = game?.canPlay ?? {};
+  const isMyTurn = !!game?.isYourTurn;
+
+  const opponentSeats = useMemo(() => {
+    if (!game) return [];
+    const others = game.players.filter((p) => p.id !== game.youId);
+    const pos = seatPositions(game.players.length);
+    return others.map((p, i) => ({ player: p, pos: pos[i] ?? { x: 50, y: 20 } }));
+  }, [game?.players, game?.youId]);
+
+  const handlePlay = useCallback(
+    async (card: Card) => {
+      if (!game || !canPlay[card.uid]) return;
+      const def = getCardDef(card.defId);
+      const needsTarget =
+        (def.category === 'rule' &&
+          (RULE_DEFS[def.ruleId!].needs === 'target' ||
+            RULE_DEFS[def.ruleId!].needs === 'target+color')) ||
+        (def.category === 'chaos' && def.chaosId === 'random-fate') ||
+        (def.category === 'action' && (def.action === 'swap' || def.action === 'steal'));
+
+      const needsColor =
+        def.category === 'rule' &&
+        (RULE_DEFS[def.ruleId!].needs === 'color' ||
+          RULE_DEFS[def.ruleId!].needs === 'target+color');
+
+      if (needsTarget || needsColor) {
+        setSelected(card);
+        return;
+      }
+      setSelected(null);
+      audio.play(def.category === 'rule' ? 'curse' : def.category === 'chaos' ? 'chaos' : 'card');
+      const res = await act({ type: 'play', cardUid: card.uid });
+      if (!res.ok && res.error) {
+        setShake(true);
+        window.setTimeout(() => setShake(false), 400);
+        audio.play('error');
+        pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
+      }
+    },
+    [game, canPlay, act, pushToast],
+  );
+
+  async function playWithTarget(card: Card, targetId: string, color?: Color) {
+    setSelected(null);
+    const def = getCardDef(card.defId);
+    audio.play(def.category === 'rule' ? 'curse' : 'chaos');
+    const res = await act({ type: 'play', cardUid: card.uid, targetId, color });
+    if (!res.ok && res.error) pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
+  }
+
+  async function chooseColorFor(card: Card, color: Color, targetId?: string) {
+    const res = await act({ type: 'play', cardUid: card.uid, color, targetId });
+    if (!res.ok && res.error) pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
+    setSelected(null);
+  }
+
+  if (!game) return null;
+  if (game.phase === 'ended') return <ResultScreen />;
+
+  const topCard = game.topCard;
+  const topDef = topCard ? getCardDef(topCard.defId) : null;
+  const handSorted = [...game.youHand];
+
+  const targetCandidates = game.players.filter(
+    (p) => p.id !== game.youId && !p.finished,
+  );
+
+  return (
+    <div className={`game-screen ${shake ? 'shake' : ''}`}>
+      <div className="room-floor" />
+
+      {/* ---------------- top bar ---------------- */}
+      <div className="game-topbar">
+        <span className="pill" style={{ background: 'rgba(20,9,34,0.85)', borderColor: 'rgba(217,197,255,0.3)' }}>
+          <span style={{ color: 'var(--lime)', letterSpacing: '0.16em', fontWeight: 700 }}>
+            {game.code}
+          </span>
+        </span>
+        <button className="history-btn" onClick={() => setShowHistory((v) => !v)}>
+          {showHistory ? 'Hide' : 'History'}
+        </button>
+        <button className="history-btn" onClick={leaveRoom}>
+          Leave
+        </button>
+      </div>
+
+      {/* ---------------- table ---------------- */}
+      <div className="table-stage">
+        <div className="table-wrap">
+          <TableArt blackActive={game.blackActive} />
+
+          {/* opponent seats */}
+          <div className="seats">
+            {opponentSeats.map(({ player, pos }) => (
+              <div
+                key={player.id}
+                className={`seat ${player.isTurn ? 'is-turn' : ''}`}
+                style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+              >
+                <div className="seat-fan">
+                  {Array.from({ length: Math.min(5, player.handCount) }).map((_, k) => (
+                    <CardBack
+                      key={k}
+                      size="tiny"
+                      // eslint-disable-next-line react/no-unknown-property
+                      {...{ style: { ['--r' as string]: `${(k - 2) * 7}deg`, marginLeft: k === 0 ? 0 : -30 } }}
+                    />
+                  ))}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <div className="seat-frame">
+                    <AvatarView avatar={player.avatar} size={56} />
+                    {!player.connected && <span className="offline-tag">off</span>}
+                  </div>
+                  {player.finished && (
+                    <span
+                      className="hand-count-badge"
+                      style={{
+                        position: 'absolute',
+                        top: -8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        background: 'var(--gold)',
+                      }}
+                    >
+                      #{player.place}
+                    </span>
+                  )}
+                </div>
+                <span className="seat-name">
+                  {player.name}
+                  {player.isBot ? ' 🤖' : ''}
+                </span>
+                <div className="seat-meta">
+                  {!player.finished && <span className="hand-count-badge">{player.handCount}</span>}
+                </div>
+                {player.revealed && player.revealed.length > 0 && (
+                  <div className="revealed-row" title="Open Book — this hand is public">
+                    {player.revealed.slice(0, 4).map((c) => (
+                      <CardView key={c.uid} card={c} size="tiny" />
+                    ))}
+                    {player.revealed.length > 4 && (
+                      <span className="hand-count-badge">+{player.revealed.length - 4}</span>
+                    )}
+                  </div>
+                )}
+                <div className="seat-badges">
+                  {player.affectedBy.slice(0, 4).map((rid, k) => (
+                    <RuleBadge key={`${rid}-${k}`} ruleId={rid} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* centre: AREA A + AREA B */}
+          <div className="table-center">
+            <div className="area-A">
+              <div className="color-orbs">
+                {[...STANDARD_COLORS, ...(game.blackActive ? (['black'] as const) : [])].map((c) => (
+                  <span
+                    key={c}
+                    className={`color-orb ${game.activeColor === c ? 'on' : ''}`}
+                    style={{ background: COLOR_HEX[c], color: COLOR_HEX[c] }}
+                    title={c}
+                  />
+                ))}
+              </div>
+
+              <div className="pile-slot">
+                <div
+                  className={`draw-pile ${!isMyTurn || myPending || game.turnState.drew ? 'disabled' : ''}`}
+                  onClick={async () => {
+                    if (!isMyTurn || myPending || game.turnState.drew) return;
+                    audio.play('draw');
+                    const res = await act({ type: 'draw' });
+                    if (!res.ok && res.error) pushToast({ title: 'DRAW', text: res.error, style: 'bad' });
+                  }}
+                  title="Draw pile"
+                >
+                  <div className="draw-stack">
+                    <CardBack size="large" />
+                  </div>
+                  <span className="draw-count">{game.deckCount}</span>
+                </div>
+                <span className="pile-label">Draw</span>
+              </div>
+
+              <div className="pile-slot">
+                <div className="discard-slot">
+                  <AnimatePresence mode="popLayout">
+                    {topCard && (
+                      <motion.div
+                        key={topCard.uid}
+                        initial={{ x: -140, y: 120, rotate: -24, scale: 0.8, opacity: 0 }}
+                        animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
+                        transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+                        style={{ position: 'absolute' }}
+                      >
+                        <CardView card={topCard} size="large" showText />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                  {incoming && settings.animations && (
+                    <motion.div
+                      key={incoming.id}
+                      className="fly-ghost"
+                      initial={{ y: 210, scale: 0.85, rotate: -14, opacity: 0.85 }}
+                      animate={{ y: 0, scale: 1, rotate: 0, opacity: 0 }}
+                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ position: 'absolute', pointerEvents: 'none' }}
+                    >
+                      <CardBack size="large" />
+                    </motion.div>
+                  )}
+                </div>
+                <span className="pile-label">
+                  {topDef?.category === 'rule' && 'Rule · '}
+                  {topDef?.category === 'chaos' && 'Chaos · '}
+                  Discard
+                </span>
+              </div>
+
+              <div className="direction-pill" title="Playing direction">
+                {game.direction === 1 ? '↻' : '↺'} {game.direction === 1 ? 'CW' : 'CCW'}
+              </div>
+            </div>
+
+            {/* AREA B */}
+            <div className="area-B">
+              <div className="effect-zone-title">
+                <span>Effect Zone</span>
+                <span style={{ color: 'var(--lavender)' }}>{game.rules.length}</span>
+              </div>
+              <div className="effect-list">
+                {game.rules.length === 0 && (
+                  <div className="effect-empty">
+                    No active rules.
+                    <br />
+                    Play a Curse, Reward or Chaos card to shake things up.
+                  </div>
+                )}
+                {game.rules.map((rule) => {
+                  const def = RULE_DEFS[rule.ruleId];
+                  const targets =
+                    def.scope === 'global'
+                      ? 'everyone'
+                      : rule.targetIds
+                          .map((id) => game.players.find((p) => p.id === id)?.name ?? '?')
+                          .join(', ');
+                  return (
+                    <div
+                      key={rule.uid}
+                      className={`effect-chip ${def.negative ? 'curse' : 'reward'}`}
+                      title={`${def.name} — ${def.text}\nAffected: ${targets}\nCreated by ${rule.creatorName}`}
+                    >
+                      <span style={{ width: 15, height: 15, display: 'block' }}>
+                        <Glyph name={def.icon} />
+                      </span>
+                      <span>{def.name}</span>
+                      <span className="chip-targets">
+                        {def.scope === 'global' ? 'ALL' : targets}
+                      </span>
+                      {rule.data.color && (
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: COLOR_HEX[rule.data.color],
+                            border: '1.5px solid rgba(0,0,0,0.5)',
+                          }}
+                        />
+                      )}
+                      {rule.ruleId === 'compound-tax' && (
+                        <span style={{ fontWeight: 700 }}>{rule.data.coins ?? 0}/3</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ---------------- bottom HUD ---------------- */}
+      <div className="game-hud">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div className="turn-banner">
+            <span className="dot" style={{ background: isMyTurn ? 'var(--lime)' : 'var(--light-purple)' }} />
+            {isMyTurn
+              ? 'YOUR TURN'
+              : `${game.players.find((p) => p.id === game.turnPlayerId)?.name ?? '…'}'s turn`}
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
+          {isMyTurn && !myPending && game.turnState.drew && (
+            <Btn variant="ghost" size="small" onClick={async () => { await act({ type: 'pass' }); }}>
+              End turn
+            </Btn>
+          )}
+          {me && me.affectedBy.includes('oracle') && (
+            <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+              <span style={{ fontSize: 11, color: 'var(--lavender)' }}>Oracle — peek at:</span>
+              {game.players
+                .filter((p) => p.id !== game.youId && !p.finished)
+                .map((p) => (
+                  <Btn
+                    key={p.id}
+                    variant="ghost"
+                    size="tiny"
+                    onClick={async () => {
+                      const res = await act({ type: 'peek', targetId: p.id });
+                      if (res.ok) setPeek({ name: p.name, cards: (res.cards as Card[]) ?? [] });
+                      else pushToast({ title: 'ORACLE', text: res.error ?? 'Unavailable', style: 'bad' });
+                    }}
+                  >
+                    {p.name}
+                  </Btn>
+                ))}
+            </div>
+          )}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
+          <span className="muted">
+            {me?.name} · {game.youHand.length} cards
+          </span>
+        </div>
+
+        <div className="my-hand">
+          <div
+            className={`hand-rail ${
+              handSorted.length > 16
+                ? 'densest'
+                : handSorted.length > 11
+                  ? 'dense'
+                  : handSorted.length > 7
+                    ? 'tight'
+                    : ''
+            }`}
+          >
+            {handSorted.length === 0 && <div className="hand-empty">Your hand is empty!</div>}
+            {handSorted.map((card, i) => {
+              const playable = !!canPlay[card.uid];
+              const mid = (handSorted.length - 1) / 2;
+              const rot = Math.max(-7, Math.min(7, (i - mid) * 1.5));
+              const lift = Math.abs(i - mid) * 1.6;
+              return (
+                <div
+                  key={card.uid}
+                  className={`hand-card ${playable ? 'playable' : 'unplayable'} ${
+                    selected?.uid === card.uid ? 'selected' : ''
+                  }`}
+                  style={{
+                    ['--rot' as string]: `${rot}deg`,
+                    transform: `rotate(${rot}deg) translateY(${lift}px)`,
+                    zIndex: selected?.uid === card.uid ? 60 : i,
+                  }}
+                  onClick={() => {
+                    if (playable) {
+                      audio.play('click');
+                      void handlePlay(card);
+                    } else {
+                      audio.play('error');
+                      const def = getCardDef(card.defId);
+                      const reason =
+                        !isMyTurn
+                          ? 'Wait for your turn.'
+                          : def.category === 'rule' || def.category === 'chaos'
+                            ? 'You can only play one card per turn.'
+                            : 'That card does not match the current colour, number or symbol.';
+                      pushToast({ title: 'NOT PLAYABLE', text: reason, style: 'bad' });
+                    }
+                  }}
+                >
+                  <CardView card={card} showText={false} />
+                  {playable && <span className="playable-dot" />}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ---------------- prompts ---------------- */}
+      {myPending && myPending.type === 'draw2-response' && (
+        <div className="prompt-card gummy-panel">
+          <div className="prompt-title">Draw Two incoming</div>
+          <div className="prompt-text">
+            You must draw <strong>{myPending.amount}</strong> card
+            {myPending.amount === 1 ? '' : 's'} — or stack another Draw Two.
+          </div>
+          <div className="prompt-actions">
+            <Btn
+              variant="lime"
+              onClick={() => {
+                audio.play('draw');
+                void act({ type: 'respond-draw2' });
+              }}
+            >
+              Draw {myPending.amount}
+            </Btn>
+            {game.youHand
+              .filter((c) => getCardDef(c.defId).action === 'draw2')
+              .slice(0, 3)
+              .map((c) => (
+                <Btn
+                  key={c.uid}
+                  variant="ghost"
+                  onClick={() => {
+                    audio.play('card');
+                    void act({ type: 'respond-draw2', stackCardUid: c.uid });
+                  }}
+                >
+                  Stack +2
+                </Btn>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {myPending && myPending.type === 'choose-target' && (
+        <div className="prompt-card gummy-panel">
+          <div className="prompt-title">{myPending.effect === 'random-fate' ? 'Random Fate' : 'Choose a target'}</div>
+          <div className="prompt-text">{myPending.reason}</div>
+          <div className="prompt-actions">
+            {myPending.candidates.map((id) => {
+              const p = game.players.find((x) => x.id === id);
+              return (
+                <Btn
+                  key={id}
+                  variant="ghost"
+                  onClick={() => {
+                    void act({ type: 'choose-target', targetId: id });
+                  }}
+                >
+                  {p?.name}
+                </Btn>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {myPending && myPending.type === 'choose-cards' && (
+        <div className="prompt-card gummy-panel">
+          <div className="prompt-title">Hand Trim</div>
+          <div className="prompt-text">Select up to {myPending.max} cards to discard (no effects).</div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 10 }}>
+            {game.youHand.map((c) => {
+              const on = trimMode.includes(c.uid);
+              return (
+                <div
+                  key={c.uid}
+                  onClick={() =>
+                    setTrimMode((prev) =>
+                      prev.includes(c.uid)
+                        ? prev.filter((x) => x !== c.uid)
+                        : prev.length < myPending.max
+                          ? [...prev, c.uid]
+                          : prev,
+                    )
+                  }
+                  style={{ cursor: 'pointer', outline: on ? '3px solid var(--lime)' : 'none', borderRadius: 12 }}
+                >
+                  <CardView card={c} size="small" />
+                </div>
+              );
+            })}
+          </div>
+          <div className="prompt-actions">
+            <Btn
+              variant="lime"
+              onClick={() => {
+                void act({ type: 'choose-cards', cardUids: trimMode });
+                setTrimMode([]);
+              }}
+            >
+              Discard {trimMode.length || ''}
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {myPending && myPending.type === 'choose-reward' && (
+        <div className="prompt-card gummy-panel">
+          <div className="prompt-title">Boon Theft</div>
+          <div className="prompt-text">{myPending.reason}</div>
+          <div className="prompt-actions">
+            {myPending.options.map((uid) => {
+              const rule = game.rules.find((r) => r.uid === uid);
+              return (
+                <Btn key={uid} variant="ghost" onClick={() => act({ type: 'choose-reward', ruleUid: uid })}>
+                  {rule ? RULE_DEFS[rule.ruleId].name : 'Reward'}
+                </Btn>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {myPending && myPending.type === 'choose-curse' && (
+        <div className="prompt-card gummy-panel">
+          <div className="prompt-title">Curse Reversal</div>
+          <div className="prompt-text">{myPending.reason}</div>
+          <div className="prompt-actions">
+            {myPending.options.map((uid) => {
+              const rule = game.rules.find((r) => r.uid === uid);
+              return (
+                <Btn key={uid} variant="ghost" onClick={() => act({ type: 'choose-curse', ruleUid: uid })}>
+                  {rule ? RULE_DEFS[rule.ruleId].name : 'Curse'}
+                </Btn>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* targeting chooser for swap / steal / targeted rules */}
+      <AnimatePresence>
+        {selected && (
+          <TargetModal
+            card={selected}
+            onClose={() => setSelected(null)}
+            onConfirm={(targetId, color) => {
+              if (targetId) void playWithTarget(selected, targetId, color);
+              else if (color) void chooseColorFor(selected, color);
+            }}
+            candidates={targetCandidates}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* notifications */}
+      <Notifications />
+
+      {/* effects */}
+      {fxVisible && settings.animations && fxVisible.kind === 'dark' && (
+        <div key={fxVisible.seq} className="dark-wash" />
+      )}
+      {fxVisible && settings.animations && fxVisible.kind === 'goblin' && (
+        <div key={fxVisible.seq} className="goblin-wave" />
+      )}
+      {fxVisible && settings.animations && fxVisible.kind === 'shatter' && (
+        <ShatterFx key={fxVisible.seq} />
+      )}
+
+      {showHistory && (
+        <div className="side-panel gummy-panel">
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <h3>Game history</h3>
+            <Btn variant="ghost" size="tiny" onClick={() => setShowHistory(false)}>
+              ✕
+            </Btn>
+          </div>
+          <div className="log-list">
+            {[...game.log].reverse().map((l) => (
+              <div key={l.seq} className={`log-item ${l.tone ?? ''}`}>
+                {l.text}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {peek && (
+        <Modal onClose={() => setPeek(null)}>
+          <div className="panel-top">
+            <h2 className="panel-title">{peek.name}&apos;s hand</h2>
+            <Btn variant="ghost" size="tiny" onClick={() => setPeek(null)}>
+              ✕
+            </Btn>
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            {peek.cards.map((c) => (
+              <CardView key={c.uid} card={c} size="small" />
+            ))}
+            {peek.cards.length === 0 && <p className="muted">Empty hand.</p>}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function RuleBadge({ ruleId }: { ruleId: string }) {
+  const def = (RULE_DEFS as Record<string, { kind: string; name: string; icon: string }>)[ruleId];
+  if (!def) return null;
+  return (
+    <span
+      className={`seat-badge ${def.kind === 'reward' ? 'reward' : 'curse'}`}
+      title={def.name}
+    >
+      <span style={{ width: 11, height: 11, display: 'block' }}>
+        <Glyph name={def.icon} />
+      </span>
+    </span>
+  );
+}
+
+function Notifications() {
+  const { toasts, dismissToast } = useStore();
+  return (
+    <div className="notif-stack" aria-live="polite">
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            className={`notif ${t.style}`}
+            initial={{ opacity: 0, x: -40, scale: 0.94 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -30, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            onClick={() => dismissToast(t.id)}
+          >
+            <div className="n-title">{t.title}</div>
+            <div className="n-text">{t.text}</div>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function TargetModal({
+  card,
+  candidates,
+  onClose,
+  onConfirm,
+}: {
+  card: Card;
+  candidates: ClientGameState['players'];
+  onClose: () => void;
+  onConfirm: (targetId?: string, color?: Color) => void;
+}) {
+  const def = getCardDef(card.defId);
+  const ruleDef = def.ruleId ? RULE_DEFS[def.ruleId] : null;
+  const [chosenColor, setChosenColor] = useState<Color | null>(null);
+  const needsTarget = ruleDef
+    ? ruleDef.needs.startsWith('target')
+    : def.chaosId === 'random-fate' || (def.action === 'swap' || def.action === 'steal');
+  const needsColor = ruleDef ? ruleDef.needs.includes('color') : false;
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="panel-top">
+        <h2 className="panel-title">{ruleDef?.name ?? (def.category === 'chaos' ? 'Chaos card' : def.name)}</h2>
+        <Btn variant="ghost" size="tiny" onClick={onClose}>
+          ✕
+        </Btn>
+      </div>
+      <div className="row center" style={{ marginBottom: 14, gap: 14 }}>
+        <CardView card={card} size="large" showText />
+        <p style={{ fontSize: 13, lineHeight: 1.5, maxWidth: 250, color: 'rgba(255,247,232,0.9)' }}>
+          {ruleDef?.text ?? def.text}
+        </p>
+      </div>
+      {needsColor && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="field">
+            <span className="field-label">
+              {ruleDef?.needs === 'target+color' ? 'Colour to lock' : 'Choose a colour'}
+            </span>
+          </div>
+          <div className="row center" style={{ gap: 10 }}>
+            {STANDARD_COLORS.map((c) => (
+              <button
+                key={c}
+                onClick={() => {
+                  setChosenColor(c);
+                  audio.play('click');
+                }}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '50%',
+                  background: COLOR_HEX[c],
+                  border: chosenColor === c ? '4px solid #fff' : '3px solid var(--ink)',
+                  boxShadow:
+                    chosenColor === c ? `0 0 0 4px ${COLOR_HEX[c]}, 0 4px 0 rgba(0,0,0,0.4)` : '0 4px 0 rgba(0,0,0,0.4)',
+                  cursor: 'pointer',
+                }}
+                title={c}
+              />
+            ))}
+          </div>
+          {!needsTarget && (
+            <div className="row center" style={{ marginTop: 16 }}>
+              <Btn
+                variant="lime"
+                disabled={!chosenColor}
+                onClick={() => {
+                  if (chosenColor) onConfirm(undefined, chosenColor);
+                }}
+              >
+                Activate
+              </Btn>
+            </div>
+          )}
+        </div>
+      )}
+
+      {needsTarget && (
+        <div>
+          <div className="field">
+            <span className="field-label">Choose a target</span>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {candidates.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  onConfirm(p.id, chosenColor ?? undefined);
+                }}
+                disabled={needsColor && !chosenColor}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: '5px 12px 5px 5px',
+                  borderRadius: 999,
+                  border: '3px solid var(--ink)',
+                  background: 'linear-gradient(180deg, var(--purple-2), var(--purple-3))',
+                  color: 'var(--cream)',
+                  fontSize: 12.5,
+                  opacity: needsColor && !chosenColor ? 0.5 : 1,
+                  cursor: needsColor && !chosenColor ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <span style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', display: 'block' }}>
+                  <AvatarView avatar={p.avatar} size={28} />
+                </span>
+                {p.name}
+              </button>
+            ))}
+            {candidates.length === 0 && <p className="muted">No valid targets.</p>}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Effect Breakdown: the failed rule cracks, shakes and bursts into shards. */
+function ShatterFx() {
+  const shards = Array.from({ length: 18 }, (_, i) => i);
+  return (
+    <div className="shatter-fx" aria-hidden="true">
+      <div className="shatter-core">EFFECT BROKEN</div>
+      {shards.map((i) => (
+        <span
+          key={i}
+          className="shard"
+          style={{
+            left: `${50 + (Math.random() - 0.5) * 46}%`,
+            top: `${42 + (Math.random() - 0.5) * 30}%`,
+            width: 8 + Math.random() * 16,
+            height: 8 + Math.random() * 16,
+            background: ['#ff7a9c', '#c7f36b', '#c9a6ff', '#ffd23f'][i % 4],
+            animationDelay: `${Math.random() * 0.28}s`,
+            ['--dx' as string]: `${(Math.random() - 0.5) * 260}px`,
+            transform: `rotate(${Math.random() * 360}deg)`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}

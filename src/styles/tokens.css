@@ -1,0 +1,161 @@
+/* RULEBREAKERS design tokens — the gummy cartoon system */
+:root {
+  --bg: #20112f;
+  --deep: #291642;
+  --deep-2: #1a0d28;
+  --purple: #58367d;
+  --purple-2: #6d47a0;
+  --purple-3: #46296b;
+  --light-purple: #b99aef;
+  --lavender: #d9c5ff;
+  --lime: #c7f36b;
+  --lime-dark: #9ed13f;
+  --cream: #fff7e8;
+  --ink: #1b0f2b;
+
+  --red: #ff4f6d;
+  --red-deep: #c62b4b;
+  --blue: #43b6ff;
+  --blue-deep: #1c76c9;
+  --green: #55d97b;
+  --green-deep: #259b4f;
+  --yellow: #ffd23f;
+  --yellow-deep: #d69b12;
+  --black: #14101c;
+  --black-deep: #08060d;
+
+  --gold: #ffc93c;
+  --coral: #ff7a5c;
+  --mint: #9dffe0;
+
+  --radius-sm: 12px;
+  --radius: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 999px;
+
+  --outline: 4px solid var(--ink);
+  --outline-thin: 3px solid var(--ink);
+
+  --shadow-soft: 0 12px 0 rgba(0, 0, 0, 0.35), 0 18px 30px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 8px 0 rgba(0, 0, 0, 0.4);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 32%, rgba(255, 255, 255, 0) 55%);
+
+  --font: 'Fredoka Variable', 'Fredoka', 'Baloo 2', 'Nunito', system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --card-w: 92px;
+  --card-h: 134px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--cream);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  font-weight: 500;
+}
+
+body.no-anim * {
+  animation: none !important;
+  transition-duration: 0.001ms !important;
+}
+
+body.reduced-motion * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.08s !important;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+input,
+select {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--ink);
+}
+
+/* Scrollbars in the cartoon spirit */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--purple-2) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--purple-2);
+  border-radius: 999px;
+  border: 2px solid var(--deep);
+}
+
+/* Shared utility classes */
+.gummy-panel {
+  background: linear-gradient(180deg, var(--purple-2), var(--purple-3));
+  border: var(--outline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft), inset 0 4px 0 rgba(255, 255, 255, 0.18);
+  position: relative;
+}
+
+.glossy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--gloss);
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.text-outline {
+  text-shadow:
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px -2px 0 var(--ink),
+    0 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
