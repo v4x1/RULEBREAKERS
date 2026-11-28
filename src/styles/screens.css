@@ -1441,21 +1441,6 @@
     0 16px 0 rgba(12, 4, 20, 0.45),
     0 0 0 17px rgba(199, 243, 107, 0.4);
 }
-.sticker-label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -34px;
-  text-align: center;
-  font-family: var(--hand);
-  font-size: clamp(15px, 1.6vw, 19px);
-  letter-spacing: 0.03em;
-  color: var(--cream);
-  text-shadow:
-    0 2px 0 rgba(15, 6, 26, 0.85),
-    0 3px 6px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-}
 .sticker-art {
   width: 62%;
   height: 62%;
@@ -1517,8 +1502,7 @@ h3,
 .pile-label,
 .result-place,
 .seat-name,
-.code-text,
-.sticker-label {
+.code-text {
   font-family: var(--hand);
   letter-spacing: 0.02em;
 }

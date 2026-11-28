@@ -17,25 +17,29 @@ export function MenuScreen() {
       <div className="menu-stack">
         <Logo />
         <div className="sticker-bar">
-          <button className="sticker sticker-play" onClick={() => go('play')} aria-label="Play">
+          <button
+            className="sticker sticker-play"
+            onClick={() => go('play')}
+            aria-label="Play"
+            title="Play"
+          >
             <StickerIcon kind="play" />
-            <span className="sticker-label">Play</span>
           </button>
           <button
             className="sticker sticker-howto"
             onClick={() => go('howto')}
             aria-label="How to play"
+            title="How to play"
           >
             <StickerIcon kind="howto" />
-            <span className="sticker-label">How to play</span>
           </button>
           <button
             className="sticker sticker-settings"
             onClick={() => go('settings')}
             aria-label="Settings"
+            title="Settings"
           >
             <StickerIcon kind="settings" />
-            <span className="sticker-label">Settings</span>
           </button>
         </div>
       </div>

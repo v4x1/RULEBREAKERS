@@ -54,7 +54,7 @@ describe('live server UI flow', () => {
       </StoreProvider>,
     );
 
-    fireEvent.click(screen.getByText('Play'));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     fireEvent.click(screen.getByText('Create Room'));
 
     const nick = container.querySelector('input.input') as HTMLInputElement;
