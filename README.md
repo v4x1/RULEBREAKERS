@@ -44,8 +44,15 @@ they are **not** configurable from `wrangler.toml`:
 
 | Setting | Value |
 | --- | --- |
+| Framework preset | None |
 | Build command | `npm run build:pages` |
 | Build output directory | `dist` |
+| Node version | 22 (variable `NODE_VERSION` = `22`) |
+
+`pages_build_output_dir` in `wrangler.toml` can pre-fill the output directory,
+but **the build command cannot come from any file** — Pages reads it only from
+the dashboard. Left blank, the build produces nothing and the deploy fails with
+*"Output directory dist not found"*.
 
 `wrangler.toml` deliberately contains **no `[build]` section**. Cloudflare Pages
 rejects the entire file if one is present:
