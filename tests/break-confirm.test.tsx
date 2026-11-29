@@ -2,11 +2,11 @@
 /**
  * Break cards come to the middle before they are played.
  *
- * Curses, rewards and chaos used to fire on a single click of a 64px card in
- * the corner of the HUD: too small to read the rule you were about to
- * unleash, too easy to fire by accident. Picking one up now brings it to the
- * centre of the screen, large, with what it does, and nothing reaches the
- * server until the player confirms.
+ * Curses, rewards and chaos used to fire on a single click of a small card:
+ * too easy to fire by accident, and too small to read the rule you were about
+ * to unleash. Picking one up — now out of the same hand as everything else —
+ * brings it to the centre of the screen, large, with what it does, and nothing
+ * reaches the server until the player confirms.
  *
  * The tests assert the two halves that matter: the card really is shown before
  * any action is sent, and cancelling sends nothing at all.
@@ -44,6 +44,10 @@ function Harness({ game, onAct }: { game: ClientGameState; onAct: (p: unknown) =
   return <GameScreen />;
 }
 
+/** The break cards in the hand, in the order they are dealt. */
+const breaksInHand = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLElement>('.hand-card.is-break')];
+
 const renderWithSpy = (over: Partial<ClientGameState> = {}) => {
   const sent: unknown[] = [];
   const game = mockGame(over);
@@ -60,8 +64,8 @@ afterEach(cleanup);
 describe('break cards are held up before they are played', () => {
   it('brings a chaos card to the middle of the screen, not to the table', () => {
     const { sent, container } = renderWithSpy();
-    const chaos = container.querySelectorAll<HTMLElement>('.side-card')[1];
-    fireEvent.click(chaos);
+    // the fixture's second break is Mass Draw, a chaos card
+    fireEvent.click(breaksInHand(container)[1]);
 
     // shown, large, in the centre layer — and nothing sent yet
     expect(container.querySelector('.break-confirm-layer')).toBeTruthy();
@@ -75,7 +79,7 @@ describe('break cards are held up before they are played', () => {
     const { sent, container, getByText } = renderWithSpy({
       canPlay: { h1: true, h2: true, h3: true },
     });
-    fireEvent.click(container.querySelectorAll<HTMLElement>('.side-card')[1]);
+    fireEvent.click(breaksInHand(container)[1]);
     expect(sent).toEqual([]);
 
     fireEvent.click(getByText('Play it'));
@@ -87,7 +91,7 @@ describe('break cards are held up before they are played', () => {
     const { sent, container, getByText } = renderWithSpy({
       canPlay: { h1: true, h2: true, h3: true },
     });
-    fireEvent.click(container.querySelectorAll<HTMLElement>('.side-card')[1]);
+    fireEvent.click(breaksInHand(container)[1]);
     fireEvent.click(getByText('Put it back'));
     expect(sent).toEqual([]);
     expect(container.querySelector('.break-confirm-layer')).toBeNull();
@@ -95,7 +99,7 @@ describe('break cards are held up before they are played', () => {
 
   it('stops a break card that cannot be played yet at the card itself', () => {
     const { sent, container } = renderWithSpy({ isYourTurn: false, canPlay: {} });
-    fireEvent.click(container.querySelectorAll<HTMLElement>('.side-card')[0]);
+    fireEvent.click(breaksInHand(container)[0]);
     expect(sent).toEqual([]);
     expect(container.querySelector('.break-confirm-layer')).toBeNull();
   });
@@ -105,7 +109,7 @@ describe('break cards are held up before they are played', () => {
       canPlay: { h1: true, h2: true, h3: true },
     });
     // h2 is Color Prison: a curse that needs a target and a colour
-    fireEvent.click(container.querySelectorAll<HTMLElement>('.side-card')[0]);
+    fireEvent.click(breaksInHand(container)[0]);
     fireEvent.click(getByText('Play it'));
     // the confirm closes and the target chooser takes over
     expect(container.querySelector('.break-confirm-layer')).toBeNull();

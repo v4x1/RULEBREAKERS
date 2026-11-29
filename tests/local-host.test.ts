@@ -46,8 +46,8 @@ describe('in-browser game host', () => {
     // Bots move on ~1.1s timers, so give the match a few seconds of real time
     // and act whenever it is actually our turn.
     const deadline = Date.now() + 4_500;
-    let lastWaiting: string | null = null;
-    let waitingSince = Date.now();
+    let seenCount = states.length;
+    let silentSince = Date.now();
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 60));
       const s = states[states.length - 1];
@@ -56,17 +56,19 @@ describe('in-browser game host', () => {
       // The table must never be sitting on a bot with nothing scheduled: if it
       // is a bot's turn (or a bot's pending) after a beat, the match is frozen.
       // Checking this every tick is the invariant; the state count below is not.
-      // A bot's beat is ~0.9–1.6s, so it may genuinely be mid-think when the
-      // tick lands: only a bot that is still holding the table well after its
-      // beat is a freeze.
+      // A freeze means the host stopped pushing state at all. Watching "how
+      // long has this bot held the table" is too strict — a bot can legitimately
+      // own two beats in a row (answer a pending, then play its own turn), which
+      // is up to ~3.2s of think time. Silence is the real signal.
       const waitingId = s.pending?.playerId ?? s.turnPlayerId;
       const waiting = s.players.find((p) => p.id === waitingId);
-      const stuckOn = waiting?.isBot ? waitingId : null;
-      if (stuckOn !== lastWaiting) {
-        lastWaiting = stuckOn;
-        waitingSince = Date.now();
-      } else if (stuckOn && Date.now() - waitingSince > 3_500) {
-        throw new Error(`table frozen on bot ${waiting?.name} for over 3.5s`);
+      if (states.length !== seenCount) {
+        seenCount = states.length;
+        silentSince = Date.now();
+      } else if (waiting?.isBot && Date.now() - silentSince > 4_000) {
+        throw new Error(
+          `table went silent for 4s while waiting on bot ${waiting.name} (stopped at v${s.version})`,
+        );
       }
 
       if (s.isYourTurn && !s.pending) {

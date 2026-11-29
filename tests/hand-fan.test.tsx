@@ -130,6 +130,35 @@ describe('the fan in your hand', () => {
     }
   });
 
+  it('shrinks the overlap as the hand grows, whatever the cards are', () => {
+    // Breaks are in the hand now, so a hand can be twelve cards of anything.
+    // The overlap has to be driven by the count alone, or a hand of breaks
+    // spills off the screen while the numbers look fine.
+    const breakHand = [
+      'r:color-prison',
+      'r:action-lock',
+      'r:heavy-toll',
+      'c:mass-draw',
+      'c:random-fate',
+      'c:curse-storm',
+      'n:red:2:0',
+      'n:blue:5:0',
+      'n:green:7:0',
+    ];
+    const { container } = renderGame(
+      mockGame({
+        youHand: breakHand.map((defId, i) => ({ uid: `b${i}`, defId })),
+        canPlay: {},
+      }),
+    );
+    const rail = container.querySelector('.hand-rail');
+    // nine cards: past the seven-card threshold, so the tighter overlap applies
+    expect(rail?.className).toContain('tight');
+    expect(container.querySelectorAll('.hand-card').length).toBe(9);
+    // and every one of them is a card in the same fan, not a second rail
+    expect(container.querySelectorAll('.hand-card.is-break').length).toBe(6);
+  });
+
   it('flips a card sound when the pointer lands on one, once per sweep', () => {
     const spy = vi.spyOn(audio, 'play').mockImplementation(() => {});
     const { container } = renderGame();

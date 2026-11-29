@@ -173,12 +173,12 @@ describe('UI smoke tests', () => {
       </StoreProvider>,
     );
     expect(container.querySelector('.game-screen')).toBeTruthy();
-    // The main game: number and action cards only.
-    const main = container.querySelectorAll('.hand-card');
-    expect(main.length).toBe(1);
-    // Break cards (curse/reward/chaos) sit in their own pillar, not the fan.
-    const side = container.querySelectorAll('.side-card');
-    expect(side.length).toBe(2);
+    // One hand: the number, the curse and the chaos all in the same fan.
+    const hand = container.querySelectorAll('.hand-card');
+    expect(hand.length).toBe(3);
+    // The breaks are still marked as breaks, and are not in a second rail.
+    expect(container.querySelectorAll('.hand-card.is-break').length).toBe(2);
+    expect(container.querySelector('.side-pillar')).toBeNull();
     expect(container.querySelector('.area-A')).toBeTruthy();
     expect(container.querySelector('.area-B')).toBeTruthy();
     // the effect zone caption is painted by CSS, so assert on structure
