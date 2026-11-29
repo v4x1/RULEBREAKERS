@@ -5,6 +5,7 @@ import { RULE_DEFS, STANDARD_COLORS, getCardDef } from '../../shared/catalogue';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
 import { CardView, CardBack } from '../components/Card';
+import { DealAnimation, type DealTarget } from '../components/DealAnimation';
 import { Glyph } from '../components/Glyph';
 import { AvatarView } from '../components/Avatar';
 import { Btn, Modal } from '../components/ui';
@@ -27,8 +28,33 @@ export function GameScreen() {
   const lastTopUid = useRef<string | null>(null);
   const [incoming, setIncoming] = useState<{ card: Card; id: number } | null>(null);
   const [trimMode, setTrimMode] = useState<string[]>([]);
+  /**
+   * A new match is dealt before play starts. Keyed by room code so a rematch in
+   * the same room deals again, and remembered so it never replays mid-match.
+   */
+  const [dealtFor, setDealtFor] = useState<string | null>(null);
 
   const me = game?.players.find((p) => p.id === game.youId);
+
+  const dealing = !!game && game.phase !== 'ended' && dealtFor !== game.code;
+
+  /**
+   * Where each seat sits, as a fraction of the stage, used only to aim the
+   * dealt cards. Mirrors the real layout: opponents down the left, the local
+   * player along the bottom.
+   */
+  const dealTargets = useMemo<DealTarget[]>(() => {
+    if (!game) return [];
+    const others = game.players.filter((p) => p.id !== game.youId);
+    const out: DealTarget[] = others.map((p, i) => ({
+      x: 0.11,
+      y: others.length === 1 ? 0.5 : 0.18 + (0.62 * i) / Math.max(1, others.length - 1),
+      count: p.handCount,
+      me: false,
+    }));
+    out.push({ x: 0.5, y: 0.9, count: game.youHand.length, me: true });
+    return out;
+  }, [game]);
 
   // animate cards arriving on the discard pile
   useEffect(() => {
@@ -74,6 +100,28 @@ export function GameScreen() {
     return ordered.filter((p) => p.id !== game.youId);
   }, [game?.players, game?.youId]);
 
+  /** Side cards already played this match, shown as a stack in the pillar. */
+  const effectPiles = useMemo(() => {
+    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
+    if (!game) return [];
+    for (const rule of game.rules) {
+      const def = RULE_DEFS[rule.ruleId];
+      if (seen.has(def.name)) continue;
+      seen.set(def.name, {
+        uid: rule.uid,
+        name: def.name,
+        icon: def.icon,
+        kind: 'curse',
+      });
+    }
+    for (const ev of game.log) {
+      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
+      if (!c || seen.has(c.name)) continue;
+      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
+    }
+    return [...seen.values()].slice(-4);
+  }, [game]);
+
   const handlePlay = useCallback(
     async (card: Card) => {
       if (!game || !canPlay[card.uid]) return;
@@ -95,12 +143,20 @@ export function GameScreen() {
         return;
       }
       setSelected(null);
-      audio.play(def.category === 'rule' ? 'curse' : def.category === 'chaos' ? 'chaos' : 'card');
+      audio.play(
+        def.category === 'rule'
+          ? 'curse'
+          : def.category === 'chaos'
+            ? 'chaos'
+            : def.action === 'swap' || def.action === 'steal'
+              ? 'swap'
+              : 'card',
+      );
       const res = await act({ type: 'play', cardUid: card.uid });
       if (!res.ok && res.error) {
         setShake(true);
         window.setTimeout(() => setShake(false), 400);
-        audio.play('error');
+        audio.play('declined');
         pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
       }
     },
@@ -141,27 +197,6 @@ export function GameScreen() {
   };
   const mainHand = game.youHand.filter((c) => !isSideCard(c));
   const sideHand = game.youHand.filter(isSideCard);
-
-  /** Side cards already played this match, shown as a stack in the pillar. */
-  const effectPiles = useMemo(() => {
-    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
-    for (const rule of game?.rules ?? []) {
-      const def = RULE_DEFS[rule.ruleId];
-      if (seen.has(def.name)) continue;
-      seen.set(def.name, {
-        uid: rule.uid,
-        name: def.name,
-        icon: def.icon,
-        kind: 'curse',
-      });
-    }
-    for (const ev of game?.log ?? []) {
-      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
-      if (!c || seen.has(c.name)) continue;
-      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
-    }
-    return [...seen.values()].slice(-4);
-  }, [game?.rules, game?.log]);
 
   const targetCandidates = game.players.filter(
     (p) => p.id !== game.youId && !p.finished,
@@ -705,6 +740,16 @@ export function GameScreen() {
       {fxVisible && settings.animations && fxVisible.kind === 'goblin' && (
         <div key={fxVisible.seq} className="goblin-wave" />
       )}
+      {/* the ritual: shuffle, then deal, before play begins */}
+      {dealing && settings.animations && (
+        <DealAnimation
+          targets={dealTargets}
+          myCards={game.youHand}
+          onDone={() => setDealtFor(game.code)}
+        />
+      )}
+      {dealing && !settings.animations && <DealSkipped onDone={() => setDealtFor(game.code)} />}
+
       {fxVisible && settings.animations && fxVisible.kind === 'shatter' && (
         <ShatterFx key={fxVisible.seq} />
       )}
@@ -745,6 +790,15 @@ export function GameScreen() {
       )}
     </div>
   );
+}
+
+/** Players who asked for less motion get the pause without the movement. */
+function DealSkipped({ onDone }: { onDone: () => void }) {
+  useEffect(() => {
+    const t = window.setTimeout(onDone, 400);
+    return () => window.clearTimeout(t);
+  }, [onDone]);
+  return null;
 }
 
 function RuleBadge({ ruleId }: { ruleId: string }) {

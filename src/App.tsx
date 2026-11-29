@@ -15,6 +15,8 @@ export default function App() {
   useEffect(() => {
     const kick = () => {
       audio.resume();
+      // Decode the card samples now, so the first flip is not silent.
+      audio.preload();
       window.removeEventListener('pointerdown', kick);
       window.removeEventListener('keydown', kick);
     };
