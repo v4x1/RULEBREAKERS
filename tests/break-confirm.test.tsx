@@ -108,12 +108,13 @@ describe('break cards are held up before they are played', () => {
     const { sent, container, getByText } = renderWithSpy({
       canPlay: { h1: true, h2: true, h3: true },
     });
-    // h2 is Color Prison: a curse that needs a target and a colour
+    // the fixture's first break is Color Prison: a curse needing a target
     fireEvent.click(breaksInHand(container)[0]);
     fireEvent.click(getByText('Play it'));
     // the confirm closes and the target chooser takes over
     expect(container.querySelector('.break-confirm-layer')).toBeNull();
-    expect(screen.getByText('Choose a target')).toBeTruthy();
+    // a curse asks who to curse, and offers you as one of the answers
+    expect(screen.getByText('Choose who to curse')).toBeTruthy();
     expect(sent).toEqual([]);
   });
 
