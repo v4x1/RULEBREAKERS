@@ -64,6 +64,13 @@ interface Store {
   joinCodeDraft: string;
   setJoinCodeDraft: (c: string) => void;
   fx: { kind: 'shatter' | 'dark' | 'goblin' | 'chaos'; seq: number } | null;
+  /**
+   * The game events of the most recent state push.
+   *
+   * The screen animates card movement from these: state says where things
+   * ended up, an event says who moved what to whom and from where.
+   */
+  lastEvents: GameEvent[];
 }
 
 const StoreCtx = createContext<Store | null>(null);
@@ -97,6 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [fx, setFx] = useState<Store['fx']>(null);
+  const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
   const [nextIntent, setNextIntent] = useState<'create' | 'join' | null>(null);
   const [joinCodeDraft, setJoinCodeDraft] = useState('');
   const toastSeq = useRef(1);
@@ -189,6 +197,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     const onState = ({ state, events }: GamePayload) => {
       setGame(state);
+      if (events.length) setLastEvents(events);
       setRoom((r) => (r ? { ...r, phase: state.phase === 'ended' ? 'ended' : 'playing' } : r));
       setScreenRaw('game');
       for (const ev of events) {
@@ -375,6 +384,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       joinCodeDraft,
       setJoinCodeDraft,
       fx,
+      lastEvents,
     }),
     [
       screen,
@@ -404,6 +414,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       nextIntent,
       joinCodeDraft,
       fx,
+      lastEvents,
     ],
   );
 

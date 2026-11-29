@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { Card as CardT } from '../../shared/types';
 import { CardBack } from './Card';
@@ -10,11 +10,17 @@ import { audio } from '../lib/audio';
  *
  * A match used to cut straight to a full table: every hand already in place,
  * the discard already showing. That is the one moment in a card game where the
- * ritual matters — the shuffle, then cards going out one at a time — so the
- * first state of a match is now dealt before play begins.
+ * ritual matters — the shuffle, then cards going out one at a time.
  *
- * The animation is presentation only: the engine has already dealt, and this
- * replays it. Nothing here can change the outcome of a game.
+ * The previous version dealt *over* the finished table: the hands were already
+ * sitting there, fully formed, while a duplicate card flew to each seat. That is
+ * why it read as pointless — you could see the cards it was "dealing".
+ *
+ * So the deal is now the thing that fills the table rather than a flourish on
+ * top of it. The screen renders every hand EMPTY while this runs and adds one
+ * card each time one lands, so what you watch is the hand being built. The
+ * engine still dealt long ago; this is presentation, and it can only ever show
+ * the cards that are really there.
  */
 
 export interface DealTarget {
@@ -30,35 +36,56 @@ interface DealAnimationProps {
   targets: DealTarget[];
   /** The first cards of the local player's hand, so their deal reveals faces. */
   myCards: CardT[];
+  /** How many cards have landed at each seat — drives the empty→full hands. */
+  onProgress: (landed: number[]) => void;
   onDone: () => void;
 }
 
-const DEAL_STEP = 140; // ms between cards
-const SHUFFLE_MS = 620;
+const DEAL_STEP = 120; // ms between cards
+const SHUFFLE_MS = 560;
+const TRAVEL_MS = 0.3;
 
-export function DealAnimation({ targets, myCards, onDone }: DealAnimationProps) {
+export function DealAnimation({ targets, myCards, onProgress, onDone }: DealAnimationProps) {
   const [phase, setPhase] = useState<'shuffle' | 'deal'>('shuffle');
   const [dealt, setDealt] = useState(0);
   const done = useRef(false);
 
-  /** One flying card per dealt card, in seat order: p0, p1, p0, p1 … */
+  /**
+   * One flying card per dealt card, in seat order: p0, p1, p2, p0, p1 …
+   *
+   * `slot` is where the card will sit in that hand once it lands, which is what
+   * the table animates when the hand grows.
+   */
   const flights = useMemo(() => {
     const total = targets.reduce((n, t) => n + t.count, 0);
-    const out: { key: string; to: DealTarget; index: number; mine: number }[] = [];
+    const maxCount = Math.max(...targets.map((t) => t.count), 0);
+    const out: { key: string; to: DealTarget; toIndex: number; slot: number; mine: number }[] = [];
     let mineSeen = 0;
-    for (let round = 0; round < Math.max(...targets.map((t) => t.count), 0); round++) {
+    for (let round = 0; round < maxCount; round++) {
       targets.forEach((t, ti) => {
         if (round >= t.count) return;
         out.push({
           key: `${ti}-${round}`,
           to: t,
-          index: out.length,
+          toIndex: ti,
+          slot: round,
           mine: t.me ? mineSeen++ : -1,
         });
       });
     }
     return out.slice(0, total);
   }, [targets]);
+
+  /** How many cards have landed at each seat so far. */
+  const landed = useMemo(() => {
+    const counts = targets.map(() => 0);
+    for (const f of flights.slice(0, dealt)) counts[f.toIndex] += 1;
+    return counts;
+  }, [dealt, flights, targets]);
+
+  useEffect(() => {
+    onProgress(landed);
+  }, [landed, onProgress]);
 
   useEffect(() => {
     const t = window.setTimeout(() => setPhase('deal'), SHUFFLE_MS);
@@ -70,7 +97,7 @@ export function DealAnimation({ targets, myCards, onDone }: DealAnimationProps) 
    *
    * A per-card timeout keyed on `dealt` gets cleared and re-armed by its own
    * state change, which leaked a full interval per card (one card every two
-   * seconds instead of every 140ms). A single interval that just counts is
+   * seconds instead of every 120ms). A single interval that just counts is
    * immune to that.
    */
   useEffect(() => {
@@ -106,23 +133,27 @@ export function DealAnimation({ targets, myCards, onDone }: DealAnimationProps) 
 
   return (
     <div className="deal-layer" aria-hidden="true">
-      {/* the deck itself, centred where the piles will appear */}
-      <motion.div
-        className="deal-deck"
-        initial={{ scale: 0.7, opacity: 0, rotate: 0 }}
-        animate={
-          phase === 'shuffle'
-            ? { scale: 1, opacity: 1, rotate: [0, -5, 5, -3, 0] }
-            : { scale: 0.9, opacity: 1, rotate: 0 }
-        }
-        transition={
-          phase === 'shuffle'
-            ? { rotate: { duration: SHUFFLE_MS / 1000, ease: 'easeInOut' }, default: { duration: 0.25 } }
-            : { duration: 0.25 }
-        }
-      >
-        <CardBack size="large" />
-      </motion.div>
+      {/* the deck itself, sitting where the draw pile will be */}
+      <div className="deal-deck-anchor">
+        <motion.div
+          className="deal-deck"
+          initial={{ scale: 0.7, opacity: 0, rotate: 0 }}
+          animate={
+            phase === 'shuffle'
+              ? { scale: 1, opacity: 1, rotate: [0, -5, 5, -3, 0] }
+              : { scale: 0.94, opacity: 1, rotate: 0 }
+          }
+          transition={
+            phase === 'shuffle'
+              ? { rotate: { duration: SHUFFLE_MS / 1000, ease: 'easeInOut' }, default: { duration: 0.25 } }
+              : { duration: 0.25 }
+          }
+        >
+          <CardBack size="large" />
+          {/* The pile visibly thins as cards leave it. */}
+          <span className="deal-deck-depth" data-dealt={dealt} />
+        </motion.div>
+      </div>
 
       {phase === 'deal' &&
         flights.slice(0, dealt).map((f) => {
@@ -132,16 +163,26 @@ export function DealAnimation({ targets, myCards, onDone }: DealAnimationProps) 
             <motion.div
               key={f.key}
               className="deal-card"
-              initial={{ left: '50%', top: '50%', x: '-50%', y: '-50%', rotate: 0, opacity: 1 }}
+              initial={{
+                left: '50%',
+                top: '50%',
+                x: '-50%',
+                y: '-50%',
+                rotate: 0,
+                opacity: 0,
+                scale: 0.85,
+              }}
               animate={{
                 left: `${f.to.x * 100}%`,
                 top: `${f.to.y * 100}%`,
                 x: '-50%',
+                // Land where that card sits in the hand, not at the panel centre.
                 y: f.to.me ? '-40%' : '-50%',
                 rotate: f.to.me ? 0 : -4,
-                opacity: 0.98,
+                opacity: 1,
+                scale: 1,
               }}
-              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: TRAVEL_MS, ease: [0.22, 1, 0.36, 1] }}
             >
               {art ? (
                 <img className="deal-face" src={art} alt="" draggable={false} />
@@ -156,4 +197,19 @@ export function DealAnimation({ targets, myCards, onDone }: DealAnimationProps) 
       {phase === 'deal' && dealt < flights.length && <div className="deal-caption">Dealing…</div>}
     </div>
   );
+}
+
+/**
+ * Hook-friendly wrapper: remembers how many cards have landed per seat.
+ *
+ * The table needs this to draw a hand that grows one card at a time, and it has
+ * to survive re-renders without the deal restarting.
+ */
+export function useDealProgress(enabled: boolean) {
+  const [progress, setProgress] = useState<number[] | null>(null);
+  const onProgress = useCallback((landed: number[]) => setProgress(landed), []);
+  useEffect(() => {
+    if (!enabled) setProgress(null);
+  }, [enabled]);
+  return { progress, onProgress };
 }

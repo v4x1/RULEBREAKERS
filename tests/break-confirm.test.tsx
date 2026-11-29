@@ -19,7 +19,7 @@ import path from 'node:path';
 import type { ClientGameState } from '../shared/types';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 const here = path.resolve(__dirname, '..');
 const tableCss = readFileSync(path.join(here, 'src/styles/table.css'), 'utf8');
@@ -60,6 +60,9 @@ const renderWithSpy = (over: Partial<ClientGameState> = {}) => {
 };
 
 afterEach(cleanup);
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('break cards are held up before they are played', () => {
   it('brings a chaos card to the middle of the screen, not to the table', () => {

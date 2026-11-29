@@ -16,7 +16,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 import type { ClientGameState } from '../shared/types';
 import { RULE_DEFS } from '../shared/catalogue';
 
@@ -42,6 +42,9 @@ const goblinGame = (over: Partial<ClientGameState> = {}) =>
     canPlay: { g1: true },
     ...over,
   });
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe("Goblin's Touch asks who to curse", () => {
   it('is a targeted curse in the catalogue', () => {

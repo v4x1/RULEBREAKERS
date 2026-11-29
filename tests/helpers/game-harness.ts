@@ -67,3 +67,23 @@ export function mockGame(over: Partial<ClientGameState> = {}): ClientGameState {
   };
 }
 
+
+/**
+ * The deal animation owns the table while it runs.
+ *
+ * During a deal the hands are deliberately EMPTY and fill one card at a time —
+ * that is the fix for an animation that used to fly duplicate cards over a
+ * table that already showed the finished hands. A test that asserts what a
+ * full hand looks like therefore has to opt out of the deal, the same way a
+ * player with animations turned off does.
+ */
+export function skipDealAnimation() {
+  try {
+    window.localStorage.setItem(
+      'rulebreakers.settings.v1',
+      JSON.stringify({ animations: false }),
+    );
+  } catch {
+    /* jsdom without storage: nothing to do */
+  }
+}

@@ -165,6 +165,22 @@ export type Pending =
       reason: string;
     })
   | (PendingBase & {
+      /**
+       * Pick one card, face down, out of another player's hand.
+       *
+       * Steal One used to take a random card, which made a deliberate choice
+       * feel like a coin toss. The chooser sees the other hand lying face down
+       * and picks a back — they are guessing, which is the card's whole point,
+       * and the owner sees their card being chosen.
+       */
+      type: 'choose-hand-card';
+      effect: string;
+      sourceCardUid?: string;
+      targetId: string;
+      count: number;
+      reason: string;
+    })
+  | (PendingBase & {
       type: 'choose-reward' | 'choose-curse';
       effect: string;
       sourceCardUid: string;

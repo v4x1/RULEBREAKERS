@@ -21,7 +21,7 @@ import type { ClientGameState } from '../shared/types';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
 import { audio } from '../src/lib/audio';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 const here = path.resolve(__dirname, '..');
 const cardsCss = readFileSync(path.join(here, 'src/styles/cards.css'), 'utf8');
@@ -72,6 +72,9 @@ beforeAll(() => {
 });
 
 afterEach(cleanup);
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('the fan in your hand', () => {
   it('overlaps the cards into one hand, not a spaced-out row', () => {

@@ -25,7 +25,7 @@ import { GameScreen } from '../src/screens/GameScreen';
 import { GameEngine, toClientState } from '../server/engine';
 import { LocalHost } from '../src/lib/localHost';
 import { GameHost, type Transport } from '../server/host';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 afterEach(cleanup);
 
@@ -52,6 +52,9 @@ function withOpponent(handCount: number, gesture?: { at: number; kind: 'hover' |
 
 const backs = (container: HTMLElement) =>
   [...container.querySelectorAll('.opponent-hand .card-back')] as HTMLElement[];
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('an opponent\u2019s hand on screen', () => {
   it('draws every card, never a "+2" stand-in for the rest', () => {

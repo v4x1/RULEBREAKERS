@@ -12,7 +12,7 @@ import React from 'react';
 import type { ClientGameState } from '../shared/types';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 afterEach(cleanup);
 
@@ -28,6 +28,9 @@ const renderGame = (game = mockGame()) =>
       <Harness game={game} />
     </StoreProvider>,
   );
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('game table layout', () => {
   it('draws no tabletop art behind the cards', () => {

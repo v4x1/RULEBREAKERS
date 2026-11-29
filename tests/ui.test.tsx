@@ -18,7 +18,7 @@ import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ResultScreen } from '../src/screens/ResultScreen';
 import { CardView } from '../src/components/Card';
 import { TableArt } from '../src/components/TableArt';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 import { AvatarView } from '../src/components/Avatar';
 import { buildBaseDeck, SHADOW_PACK } from '../shared/catalogue';
 import type { ClientGameState } from '../shared/types';
@@ -47,6 +47,9 @@ function GameHarness({ game }: { game: ClientGameState }) {
   }
   return <GameScreen />;
 }
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('UI smoke tests', () => {
   it('renders the main menu with the supplied logo', () => {

@@ -97,6 +97,15 @@ describe('built bundle on a static host', () => {
     expect(await waitFor(() => root.querySelector('.game-screen') !== null, 12000)).toBe(true);
     expect(root.querySelector('.area-A')).toBeTruthy();
     expect(root.querySelector('.area-B')).toBeTruthy();
-    expect(root.querySelectorAll('.hand-card').length).toBeGreaterThan(0);
+
+    // The deal runs first, and it deals the hands for real: they start empty,
+    // and the cards arrive one at a time. So the assertion is that the hand
+    // *fills*, not that it is already full on the first frame.
+    expect(await waitFor(() => root.querySelector('.deal-layer') !== null, 4000)).toBe(true);
+    expect(
+      await waitFor(() => root.querySelectorAll('.hand-card').length > 0, 15000),
+    ).toBe(true);
+    // ...and the deal clears itself once the last card has landed.
+    expect(await waitFor(() => root.querySelector('.deal-layer') === null, 20000)).toBe(true);
   }, 40000);
 });

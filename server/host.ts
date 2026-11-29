@@ -505,6 +505,9 @@ export class GameHost {
         case 'choose-target':
           result = engine.chooseTarget(playerId, String(payload.targetId));
           break;
+        case 'choose-hand-card':
+          result = engine.chooseHandCard(playerId, Number(payload.index));
+          break;
         case 'choose-color':
           result = engine.chooseColor(playerId, payload.color as never);
           break;
