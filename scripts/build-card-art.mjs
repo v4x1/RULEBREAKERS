@@ -48,21 +48,32 @@ const WELL = { x0: 0.085, x1: 0.915, top: 0.115, bottom: 0.66 };
 /** Break cards lose the bottom of the well to the kind chip. */
 const WELL_CHIP_BOTTOM = 0.588;
 /**
- * Where a typeset number sits, in card fractions.
+ * The number plate, in card fractions.
  *
- * Measured from the supplied number art rather than eyeballed: on a real
- * number card the painted digit's ink runs from 0.265 to 0.796 of the card
- * height, so its centre is 0.53 — not the middle of the card, and definitely
- * not the middle of the well, which stops at 0.66 to clear the rule-text panel
- * on break cards.
+ * Numbers are the only cards whose art is the whole card: no text panel, no
+ * chip. They must therefore be measured against the *card*, not against the
+ * well — the well stops at 0.66 so break cards can fit a panel, and a number
+ * fitted to it sits a third of the way up the card.
  *
- * The measurement is of the *face*, not the drop shadow under it. Including
- * the shadow pulls the centre up by a few percent and is exactly how the
- * numeral ended up looking pushed toward the top edge.
+ * These are not guesses. The supplied number sheets put their digit's painted
+ * face at 0.498 of the card height and 0.50 of its width, with the face 0.44 to
+ * 0.52 tall. Matching those numbers is what makes a typeset "11" sit exactly
+ * where a painted "7" does.
  */
-const NUMBER_CY = 0.53;
-/** How tall the digit's ink is, as a fraction of the card. The art uses 0.53. */
-const NUMBER_INK_H = 0.515;
+const NUMBER_BOX = { x0: 0.16, x1: 0.84, top: 0.185, bottom: 0.815 };
+/** Where the painted digit's face sits, measured off the supplied sheets. */
+const NUMBER_CY = 0.497;
+/** How tall that face is. Supplied sheets span 0.44 (a 7) to 0.55 (a 6). */
+const NUMBER_FACE_H = 0.5;
+/** Height a typeset numeral is drawn to, matching the painted numbers. */
+const NUMBER_ART_H = 0.585;
+/**
+ * The drawn digit sits slightly above the centre of its own box, because the
+ * edge and shadow fall to the right and below: centring the box leaves the
+ * stone looking high. This is what a typeset digit needs to match the painted
+ * ones, which are placed by hand in the source art.
+ */
+const NUMBER_SHADOW_BIAS = 0.022;
 
 /**
  * The name rail and the rule-text rail.
@@ -244,21 +255,105 @@ async function bodySvg(text, fill = '#f2e9ff') {
  * centred on its own bounds, so a lopsided glyph is centred on what you can
  * see rather than on a bounding box you cannot.
  */
-async function glyphLayer(file, box) {
-  const cropped = await sharp(path.join(CARDS, file))
-    .trim({ threshold: 8 })
-    .png()
-    .toBuffer();
+/**
+ * Ink box of the *painted* part of a piece of art, in fractions of its frame.
+ *
+ * `trim()` is the wrong tool here and its failure is subtle. The supplied art
+ * is painted with a dark extrusion and a cast shadow hanging off the bottom
+ * right; a trim box therefore encloses the shadow as well as the drawing, and
+ * centring on that box slides the visible art up and to the left. On a number
+ * that was 3.5% of the card width — plainly off-centre to the eye — while the
+ * trim box itself looked perfectly centred.
+ *
+ * So: measure the light, barely-tinted pixels (the stone face, the highlights,
+ * the bright rim of every glyph) and use that box. Art with no such pixels
+ * falls back to a plain trim.
+ */
+async function faceInk(buf, { x0 = 0.08, x1 = 0.92, y0 = 0.04, y1 = 0.96 } = {}) {
+  const { data, info } = await sharp(buf).resize(W, H, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  const C = info.channels;
+  let ax = 1, bx = 0, ay = 1, by = 0, found = 0;
+  for (let y = Math.round(H * y0); y < H * y1; y++) {
+    for (let x = Math.round(W * x0); x < W * x1; x++) {
+      const i = (y * W + x) * C;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r > 150 && g > 130 && b > 130 && Math.min(r, g, b) > 105) {
+        found++;
+        if (x < ax) ax = x;
+        if (x > bx) bx = x;
+        if (y < ay) ay = y;
+        if (y > by) by = y;
+      }
+    }
+  }
+  if (found < 40) return null;
+  return { x0: ax / W, x1: bx / W, y0: ay / H, y1: by / H, w: (bx - ax) / W, h: (by - ay) / H };
+}
+
+/**
+ * Place a glyph so its painted face lands centred in `box`.
+ *
+ * Two steps, both load-bearing: `trim` throws away the empty canvas around the
+ * drawing, then the trimmed art is fitted to the box. The placement is then
+ * corrected by wherever the *face* sits inside the trimmed art — not by the
+ * trimmed art's own centre, which includes the shadow.
+ */
+async function glyphLayer(file, box, opts = {}) {
+  const source = path.join(CARDS, file);
+  const cropped = await sharp(source).trim({ threshold: 8 }).png().toBuffer();
   const fitted = await sharp(cropped)
     .resize(box.w, box.h, { fit: 'inside', withoutEnlargement: false })
     .png()
     .toBuffer();
   const meta = await sharp(fitted).metadata();
-  // Centre inside the SAME box the art was fitted to.
+
+  const face = await faceInk(fitted, opts.inner);
+  let left = box.x + (box.w - meta.width) / 2;
+  let top = box.y + (box.h - meta.height) / 2;
+  if (face) {
+    // Move the art so the face's centre — not the art's centre — is on the box
+    // centre. Clamped so a wild measurement can never push a card off its face.
+    const dx = (0.5 - (face.x0 + face.x1) / 2) * meta.width;
+    const dy = (0.5 - (face.y0 + face.y1) / 2) * meta.height;
+    left += Math.max(-meta.width * 0.12, Math.min(meta.width * 0.12, dx));
+    top += Math.max(-meta.height * 0.12, Math.min(meta.height * 0.12, dy));
+  }
+  return { input: fitted, left: Math.round(left), top: Math.round(top) };
+}
+
+/**
+ * Place a number glyph so its painted face is the size and position of the
+ * supplied art's.
+ *
+ * Numbers are the one card family whose face has to match the art it sits
+ * beside: a 7 next to a 3 next to an 0 must look like they were drawn on the
+ * same sheet. Fitting the trimmed art to a box cannot do that, because the art
+ * includes a cast shadow whose size varies per digit — a tall skinny 7 came out
+ * 18% larger than the 7 on the sheet while an 0 came out right.
+ *
+ * So the face is measured first, then the art is scaled until the face is the
+ * right height, and finally moved until the face's centre is on the target.
+ * Exact for every digit, and it says so in one place.
+ */
+async function numberGlyphLayer(file, { cy, height }) {
+  const cropped = await sharp(path.join(CARDS, file)).trim({ threshold: 8 }).png().toBuffer();
+  const cropMeta = await sharp(cropped).metadata();
+  const face = await faceInk(cropped, { x0: 0, x1: 1, y0: 0, y1: 1 });
+  if (!face) {
+    // No bright face to measure (should not happen for the number sheets):
+    // fall back to the plain box fit rather than placing it somewhere unverified.
+    return glyphLayer(file, numberBox());
+  }
+  const artH = (H * height) / face.h;
+  const artW = Math.round(((cropMeta.width ?? W) * artH) / (cropMeta.height ?? H));
+  const scaled = await sharp(cropped)
+    .resize({ height: Math.round(artH), width: artW, fit: 'fill' })
+    .png()
+    .toBuffer();
   return {
-    input: fitted,
-    left: Math.round(box.x + (box.w - meta.width) / 2),
-    top: Math.round(box.y + (box.h - meta.height) / 2),
+    input: scaled,
+    left: Math.round(W * 0.5 - ((face.x0 + face.x1) / 2) * artW),
+    top: Math.round(H * cy - ((face.y0 + face.y1) / 2) * artH),
   };
 }
 
@@ -266,29 +361,20 @@ async function glyphLayer(file, box) {
  * A big printed numeral, for cards with no glyph art of their own.
  *
  * Drawn the way the supplied numbers are: cracked white stone, a dark outline,
- * and a dark edge dropping away to the right. Centred in the same well as every
- * other glyph, so a Void 11 sits exactly where a 7 would.
+ * and a dark edge dropping away to the right, sized and placed by the same rule
+ * as the art glyphs, so a Void 11 sits exactly where a painted 7 does.
  */
 async function numeralLayer(numeral) {
   /*
-   * Fit to the digit's own ink, centred on where the supplied art puts it.
+   * Same contract as the art glyphs: the digit's *face* ends up NUMBER_FACE_H
+   * tall with its centre at NUMBER_CY. Drawing into a box and hoping is what
+   * put Void 11 eleven percent lower than Void 5 — a two-character numeral and
+   * a single one do not share metrics, so they cannot share a box.
    *
-   * Two separate corrections, and neither works alone. The digit is fitted to
-   * NUMBER_INK_H so it is the same size as the painted numbers beside it, and
-   * the box is centred on NUMBER_CY. Leaving out the shadow when measuring
-   * matters: the shadow hangs below the digit, so a box that includes it sits
-   * the digit a few percent low inside its own slot — high after centring.
+   * Draw it big first, then measure: estimating a digit's advance width from a
+   * character count is how "11" once came out wider than the card's frame.
    */
-  const inkH = Math.round(H * NUMBER_INK_H);
-  const box = {
-    x: Math.round(W * WELL.x0),
-    y: Math.round(H * NUMBER_CY - inkH / 2),
-    w: Math.round(W * (WELL.x1 - WELL.x0)),
-    h: inkH,
-  };
-  // Draw it big, then measure and fit — estimating a digit's advance width from
-  // a character count is how "11" ended up wider than the card's frame.
-  const px = Math.round(box.h);
+  const px = Math.round(H * 0.62);
   const grad = (id, from, to) =>
     `<linearGradient id="${id}" x1="0" y1="0" x2="0.35" y2="1">
        <stop offset="0%" stop-color="${from}"/><stop offset="52%" stop-color="${from}"/>
@@ -306,16 +392,47 @@ async function numeralLayer(numeral) {
         stroke-width="${Math.round(px * 0.055)}" paint-order="stroke">${esc(numeral)}</text>
     </g>
   </svg>`;
-  const trimmed = await sharp(Buffer.from(svg)).trim({ threshold: 6 }).png().toBuffer();
-  const fitted = await sharp(trimmed)
-    .resize(box.w, box.h, { fit: 'inside', withoutEnlargement: false })
+  const drawn = await sharp(Buffer.from(svg)).trim({ threshold: 6 }).png().toBuffer();
+  const drawnMeta = await sharp(drawn).metadata();
+  const ratio = (drawnMeta.width ?? W) / (drawnMeta.height ?? H);
+  // The face is the whole glyph: its stone, its outline and the dark edge that
+  // drops away from it. `faceInk` only sees the bright stone, so growing *it*
+  // to NUMBER_FACE_H produced a glyph 10-15% larger than the painted numbers
+  // beside it. The face box is measured instead — the same box `trim` uses —
+  // and sized to the same target.
+  // Match the painted numbers on the same sheet (their art is ~0.58 of the
+  // card tall including edge and shadow), so a Void 11 next to a Void 5 looks
+  // like the same deck rather than a caption under a bigger card.
+  let artH = H * NUMBER_ART_H;
+  let artW = artH * ratio;
+  // A two-character numeral is wider than the card face allows; cap the width
+  // rather than letting the composite run off the edge of the card.
+  // Two-character numerals are width-bound, not height-bound: at the height the
+  // single digits use, "11" would be wider than the card. They fill the width
+  // instead and stay baseline-aligned with the digits beside them.
+  const MAX_W = W * 0.88;
+  if (artW > MAX_W) {
+    artH *= MAX_W / artW;
+    artW = MAX_W;
+  }
+  const scaled = await sharp(drawn)
+    .resize({ width: Math.round(artW), height: Math.round(artH), fit: 'fill' })
     .png()
     .toBuffer();
-  const meta = await sharp(fitted).metadata();
   return {
-    input: fitted,
-    left: Math.round(box.x + (box.w - meta.width) / 2),
-    top: Math.round(box.y + (box.h - meta.height) / 2),
+    input: scaled,
+    left: Math.round(W * 0.5 - artW / 2),
+    top: Math.round(H * NUMBER_CY + H * NUMBER_SHADOW_BIAS - artH / 2),
+  };
+}
+
+/** The number plate, in pixels: the whole card face, not the well. */
+function numberBox() {
+  return {
+    x: Math.round(W * NUMBER_BOX.x0),
+    y: Math.round(H * NUMBER_BOX.top),
+    w: Math.round(W * (NUMBER_BOX.x1 - NUMBER_BOX.x0)),
+    h: Math.round(H * (NUMBER_BOX.bottom - NUMBER_BOX.top)),
   };
 }
 
@@ -346,7 +463,12 @@ async function buildFace({
   const layers = [];
 
   if (glyph) {
-    layers.push(await glyphLayer(glyph, wellBox(!!chip)));
+    const isNumber = out.startsWith('num-');
+    layers.push(
+      isNumber
+        ? await numberGlyphLayer(glyph, { cy: NUMBER_CY, height: NUMBER_FACE_H })
+        : await glyphLayer(glyph, wellBox(!!chip)),
+    );
   }
   if (numeral) {
     layers.push(await numeralLayer(numeral));

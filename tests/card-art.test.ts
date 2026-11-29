@@ -85,4 +85,49 @@ describe('card artwork', () => {
     expect(artFor('n:purple:99')).toBeUndefined();
     expect(artFor('')).toBeUndefined();
   });
+
+  /**
+   * Where the art actually lands, measured rather than assumed.
+   *
+   * This is the test that would have caught the bug the user kept reporting:
+   * the number glyphs were fitted to the *well* (which stops at 0.66 so break
+   * cards can fit a text panel) and centred on a trim box that included the
+   * drop shadow. Both are invisible in a transform and obvious on the card —
+   * the digits sat a third of the way up and a shade left of centre.
+   */
+  it('centres every number glyph on its card face', async () => {
+    const sharp = (await import('sharp')).default;
+    const faces = ['num-red-7', 'num-blue-6', 'num-green-0', 'num-yellow-9', 'num-black-3'];
+
+    /** The painted face: bright stone, ignoring the card's white frame stroke. */
+    const centre = async (file: string) => {
+      const { data, info } = await sharp(file).resize(190, 285).raw().toBuffer({ resolveWithObject: true });
+      const W = info.width, H = info.height, C = info.channels;
+      let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+      for (let y = Math.round(H * 0.06); y < H * 0.94; y++) {
+        for (let x = Math.round(W * 0.16); x < W * 0.84; x++) {
+          const i = (y * W + x) * C;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (r > 170 && g > 150 && b > 150 && Math.min(r, g, b) > 120) {
+            if (x / W < x0) x0 = x / W;
+            if (x / W > x1) x1 = x / W;
+            if (y / H < y0) y0 = y / H;
+            if (y / H > y1) y1 = y / H;
+          }
+        }
+      }
+      return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, h: y1 - y0 };
+    };
+
+    for (const name of faces) {
+      const c = await centre(path.join(ART_DIR, `${name}.webp`));
+      const src = await centre(path.join(SOURCE_DIR, 'numbers', name.split('-')[1], `${name.split('-')[2]}.png`));
+      // Same place on the card as the supplied art, within a couple of percent.
+      expect({ name, cy: Math.abs(c.cy - src.cy) < 0.025 }).toEqual({ name, cy: true });
+      expect({ name, cx: Math.abs(c.cx - 0.5) < 0.04 }).toEqual({ name, cx: true });
+      // And roughly the same size — not shrunk into the middle of the card.
+      expect({ name, h: Math.abs(c.h - src.h) < 0.06 }).toEqual({ name, h: true });
+    }
+  });
+
 });
