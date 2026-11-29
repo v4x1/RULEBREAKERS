@@ -1462,14 +1462,12 @@
   pointer-events: auto;
 }
 
-/* Hand centred under the deck, with the break rail tucked beside it: the three
-   things a player reads every turn should be within one glance, not spread to
-   the corners of a wide screen. */
+/* One hand, centred under the deck. Breaks are dealt into the same fan, so
+   there is no second rail to remember to look at. */
 .hand-row {
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  gap: 14px;
   width: 100%;
   max-width: 1320px;
   box-sizing: border-box;
@@ -1484,98 +1482,10 @@
   padding-top: 40px;
 }
 
-/* the break rail: curses, rewards and chaos, never in the main fan.
-   It scrolls on its own once a hand has more breaks than fit: they are rare
-   enough that a hidden one is worse than a scrollbar, and the cards in it are
-   now full size. */
-.side-pillar {
-  align-self: end;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 7px 7px;
-  max-width: min(46vw, 470px);
-  flex: 0 1 auto;
-  border-radius: 16px;
-  border: 3px dashed rgba(217, 197, 255, 0.38);
-  background: rgba(20, 9, 34, 0.62);
-}
-.side-pillar-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 9.5px;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--lavender);
-}
-.side-count {
-  color: var(--lime);
-  font-weight: 800;
-}
-.side-empty {
-  font-size: 10px;
-  color: rgba(217, 197, 255, 0.5);
-  padding: 2px 0 4px;
-}
-.side-rail {
-  display: flex;
-  gap: 10px;
-  /* the same clipping trap as the hand rail: a lifted card must not be cut */
-  overflow: visible;
-}
-.side-card {
-  position: relative;
-  flex: 0 0 auto;
-  padding: 0;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  filter: saturate(0.55) brightness(0.78);
-  transform: rotate(-4deg);
-  transition: transform 0.22s var(--ease-bounce), filter 0.2s ease;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.side-card:nth-child(even) {
-  transform: rotate(4deg);
-}
-.side-card.playable {
-  cursor: pointer;
-  filter: none;
-}
-/* picked up: rise and grow, same language as a card in your hand */
-.side-card:hover {
-  transform: rotate(0deg) translateY(-10px) scale(1.12);
-  z-index: 5;
-}
-.side-card.playable:hover {
-  filter: brightness(1.06) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
-}
-.side-card.selected .side-card-inner {
-  outline: 3px solid var(--lime);
-  outline-offset: 2px;
-  border-radius: 12px;
-}
-.side-card-inner {
-  display: block;
-}
-.side-card-tag {
-  position: absolute;
-  bottom: -3px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 7px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: rgba(20, 9, 34, 0.9);
-  color: var(--lime);
-}
-.side-card:not(.playable) .side-card-tag {
-  color: rgba(217, 197, 255, 0.6);
+/* Breaks sit in the same fan, so they are marked rather than separated: the
+   class is the hook for that, and for tests that assert where they live. */
+.hand-card.is-break.unplayable {
+  filter: saturate(0.6) brightness(0.8);
 }
 
 /* ------------------------------------------------- the held-up break card */
@@ -1691,10 +1601,6 @@
   }
   .area-B {
     width: 160px;
-  }
-  /* the row is a centred flex line, so it shrinks rather than re-templating */
-  .hand-row {
-    gap: 8px;
   }
   .card.fan {
     --w: 66px;

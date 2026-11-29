@@ -516,15 +516,28 @@ export class GameEngine {
     if (s.turnState.playerId !== playerId) return false;
     const def = getCardDef(card.defId);
     const ignore = !!s.turnState.ignoreMatchOnce;
+    const ts = s.turnState;
+    /**
+     * Which card the draw left you able to play.
+     *
+     * Optional, because `drew` is set on paths that never pin a card: a
+     * mandatory draw that found nothing, a Lucky Exit, an empty pile. When no
+     * card was pinned, `drew` must not lock the whole hand — it used to, and
+     * the result was the worst kind of dead end: no card could be played AND
+     * pass was refused for not having drawn, so the only way out was to watch
+     * the turn hang. `drawnCardUid` still pins the hand when a draw really did
+     * decide your move.
+     */
+    const lockedToDrawn = ts.drew && !!ts.drawnCardUid;
     if (isPlayableOnMainPile(def)) {
-      if (s.turnState.playsLeft <= 0) return false;
-      if (s.turnState.drew && s.turnState.drawnCardUid !== card.uid) return false;
+      if (ts.playsLeft <= 0) return false;
+      if (lockedToDrawn && ts.drawnCardUid !== card.uid) return false;
       if (!this.mainMatch(card, ignore)) return false;
       if (!ignore && this.blockedReason(playerId, card)) return false;
       return true;
     }
-    if (s.turnState.playsLeft <= 0) return false;
-    if (s.turnState.drew) return false;
+    if (ts.playsLeft <= 0) return false;
+    if (lockedToDrawn) return false;
     return true;
   }
 
@@ -1676,7 +1689,26 @@ export class GameEngine {
     if (s.pending) return { ok: false, error: 'Resolve the current prompt first' };
     if (s.turnState.playerId !== playerId) return { ok: false, error: 'Not your turn' };
     this.sanitizeTurn();
-    if (!s.turnState.drew) return { ok: false, error: 'You must draw before passing' };
+    /**
+     * A turn always has a way out.
+     *
+     * "You must draw before passing" is right when there is something to do:
+     * you have a card to play, or a draw pile to dig with. It is a dead end
+     * when there is not — nothing in hand can be played, the pile is empty, and
+     * refusing the pass leaves the player with no legal move at all. That is
+     * the state players report as "i cant play and the game discontinue": the
+     * screen offers End turn, nothing sends, and the match never moves again.
+     *
+     * So the refusal is now conditional on having an alternative. With no
+     * playable card and no draw left, ending the turn is always allowed.
+     */
+    if (!s.turnState.drew) {
+      const p = this.player(playerId);
+      const anyPlayable = p.hand.some((c) => this.canPlayCard(playerId, c));
+      if (anyPlayable && s.deck.length > 0) {
+        return { ok: false, error: 'You must draw before passing' };
+      }
+    }
     this.emit('turn:pass', { playerId, text: `${this.player(playerId).name} ended their turn.`, style: 'info' });
     this.endTurn(playerId);
     return { ok: true };

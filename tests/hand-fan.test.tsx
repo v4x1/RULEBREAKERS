@@ -121,6 +121,20 @@ describe('the fan in your hand', () => {
     expect(selected[0]).toMatch(/z-index:\s*8\d/);
   });
 
+  it('animates the zoom instead of snapping to it', () => {
+    // "when i hover over a card make it zoom smoothly like an animation not
+    // immediatly become bigger". The base card had no transition on transform,
+    // so the hover rule applied on the next frame.
+    const [base] = rulesFor(cardsCss, '.hand-card');
+    expect(base).toMatch(/transition:/);
+    const transition = base.slice(base.indexOf('transition:'));
+    expect(transition).toMatch(/transform\s+\d/);
+    // a picked-up card settles rather than snapping: the bounce easing
+    expect(transition).toMatch(/var\(--ease-bounce\)/);
+    // and it eases back down too, rather than teleporting on mouse-out
+    expect(base).toMatch(/transform-origin/);
+  });
+
   it('is big enough to read, and no query shrinks it back', () => {
     const base = tokensCss.match(/--card-w:\s*(\d+)px/);
     expect(Number(base?.[1])).toBeGreaterThanOrEqual(100);
@@ -128,6 +142,35 @@ describe('the fan in your hand', () => {
     for (const m of tableCss.matchAll(/--card-w:\s*(\d+)px/g)) {
       expect({ value: m[1], ok: Number(m[1]) >= 88 }).toEqual({ value: m[1], ok: true });
     }
+  });
+
+  it('shrinks the overlap as the hand grows, whatever the cards are', () => {
+    // Breaks are in the hand now, so a hand can be twelve cards of anything.
+    // The overlap has to be driven by the count alone, or a hand of breaks
+    // spills off the screen while the numbers look fine.
+    const breakHand = [
+      'r:color-prison',
+      'r:action-lock',
+      'r:heavy-toll',
+      'c:mass-draw',
+      'c:random-fate',
+      'c:curse-storm',
+      'n:red:2:0',
+      'n:blue:5:0',
+      'n:green:7:0',
+    ];
+    const { container } = renderGame(
+      mockGame({
+        youHand: breakHand.map((defId, i) => ({ uid: `b${i}`, defId })),
+        canPlay: {},
+      }),
+    );
+    const rail = container.querySelector('.hand-rail');
+    // nine cards: past the seven-card threshold, so the tighter overlap applies
+    expect(rail?.className).toContain('tight');
+    expect(container.querySelectorAll('.hand-card').length).toBe(9);
+    // and every one of them is a card in the same fan, not a second rail
+    expect(container.querySelectorAll('.hand-card.is-break').length).toBe(6);
   });
 
   it('flips a card sound when the pointer lands on one, once per sweep', () => {

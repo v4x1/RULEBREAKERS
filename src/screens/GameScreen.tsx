@@ -169,6 +169,25 @@ export function GameScreen() {
     audio.play('card');
   }, []);
 
+  /**
+   * One hand, not two piles.
+   *
+   * Breaks used to live in their own rail beside the fan, which read as a
+   * second inventory you had to remember to check. They are cards you are
+   * holding, so they are dealt into the same hand — in the order you were dealt
+   * them, with a small CURSE / REWARD / CHAOS tag so the kind is still obvious
+   * at a glance. Nothing about how they play has changed: they are still picked
+   * up into the middle of the screen before they are confirmed, which is what
+   * keeps them out of the number-and-action game.
+   *
+   * A hook, so it lives with the other hooks — above the `if (!game)` return.
+   */
+  const isBreakCard = useCallback((c: Card) => {
+    const cat = getCardDef(c.defId).category;
+    return cat === 'rule' || cat === 'chaos';
+  }, []);
+  const hand = useMemo(() => game?.youHand ?? [], [game?.youHand]);
+
   const handlePlay = useCallback(
     async (card: Card) => {
       if (!game || !canPlay[card.uid]) return;
@@ -239,12 +258,18 @@ export function GameScreen() {
    * so they are laid out separately on the side, as a stack you flip to use,
    * instead of being dealt into the same fan as the main game.
    */
-  const isSideCard = (c: Card) => {
-    const cat = getCardDef(c.defId).category;
-    return cat === 'rule' || cat === 'chaos';
-  };
-  const mainHand = game.youHand.filter((c) => !isSideCard(c));
-  const sideHand = game.youHand.filter(isSideCard);
+
+  const breakCount = hand.filter(isBreakCard).length;
+  /**
+   * Your turn, no prompt, and not one card in hand can be played. The engine
+   * lets you end the turn from here; the screen has to offer it.
+   */
+  const nothingToDo =
+    isMyTurn &&
+    !myPending &&
+    !game.turnState.drew &&
+    hand.length > 0 &&
+    hand.every((c) => !canPlay[c.uid]);
 
   const targetCandidates = game.players.filter(
     (p) => p.id !== game.youId && !p.finished,
@@ -492,9 +517,22 @@ export function GameScreen() {
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
-          {isMyTurn && !myPending && game.turnState.drew && (
-            <Btn variant="ghost" size="small" onClick={async () => { await act({ type: 'pass' }); }}>
-              End turn
+          {/* End turn appears once you have drawn — and always when your turn
+              has nothing left to do. Without the second case the banner can say
+              YOUR TURN with no playable card and no button to press, which is
+              the dead end players report as the game freezing. */}
+          {isMyTurn && !myPending && (game.turnState.drew || nothingToDo) && (
+            <Btn
+              variant={nothingToDo && !game.turnState.drew ? 'lime' : 'ghost'}
+              size="small"
+              onClick={async () => {
+                const res = await act({ type: 'pass' });
+                if (!res.ok && res.error) {
+                  pushToast({ title: 'CANNOT END TURN', text: res.error, style: 'bad' });
+                }
+              }}
+            >
+              {nothingToDo && !game.turnState.drew ? 'End turn — nothing to play' : 'End turn'}
             </Btn>
           )}
           {me && me.affectedBy.includes('oracle') && (
@@ -521,120 +559,90 @@ export function GameScreen() {
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
           <span className="muted">
-            {me?.name} · {mainHand.length} in the game
-            {sideHand.length > 0 && ` · ${sideHand.length} break`}
+            {me?.name} · {hand.length} in hand
+            {breakCount > 0 && ` · ${breakCount} break`}
           </span>
         </div>
 
         <div className="hand-row">
           <div className="my-hand">
-          <div
-            className={`hand-rail ${
-              mainHand.length > 16
-                ? 'densest'
-                : mainHand.length > 11
-                  ? 'dense'
-                  : mainHand.length > 7
-                    ? 'tight'
-                    : ''
-            }`}
-          >
-            {mainHand.length === 0 && <div className="hand-empty">No number or action cards left.</div>}
-            {mainHand.map((card, i) => {
-              const playable = !!canPlay[card.uid];
-              // A hand held, not a row of tiles: the cards overlap, the middle
-              // of the fan rises and the ends tilt away — the shape of cards
-              // fanned in the player's own hand.
-              const n = mainHand.length;
-              const mid = (n - 1) / 2;
-              const off = mid === 0 ? 0 : (i - mid) / mid; // -1 … 1
-              const rot = off * 8;
-              // the raise, not the drop: the middle of the fan lifts and the
-              // ends stay on the baseline, so no card can dip off the bottom
-              // edge of the screen on a short window
-              const lift = -(1 - off * off) * 22;
-              const isSelected = selected?.uid === card.uid;
-              return (
-                <div
-                  key={card.uid}
-                  className={`hand-card ${playable ? 'playable' : 'unplayable'} ${
-                    isSelected ? 'selected' : ''
-                  }`}
-                  style={{
-                    ['--rot' as string]: `${rot}deg`,
-                    ['--lift' as string]: `${lift}px`,
-                    zIndex: isSelected ? 60 : i,
-                  }}
-                  onMouseEnter={hoverFlip}
-                  onClick={() => {
-                    if (playable) {
-                      audio.play('click');
-                      void handlePlay(card);
-                    } else {
-                      audio.play('error');
-                      const def = getCardDef(card.defId);
-                      const reason =
-                        !isMyTurn
-                          ? 'Wait for your turn.'
-                          : def.category === 'rule' || def.category === 'chaos'
-                            ? 'You can only play one card per turn.'
-                            : 'That card does not match the current colour, number or symbol.';
-                      pushToast({ title: 'NOT PLAYABLE', text: reason, style: 'bad' });
-                    }
-                  }}
-                >
-                  <CardView card={card} showText={false} />
-                  {playable && <span className="playable-dot" />}
-                </div>
-              );
-            })}
-          </div>
-          </div>
-
-          {/* the side pillar: curses and chaos, kept out of the main fan */}
-          <div className="side-pillar">
-            <div className="side-pillar-title">
-              <span>Break Effects</span>
-              <span className="side-count">{sideHand.length}</span>
-            </div>
-            {sideHand.length === 0 ? (
-              <div className="side-empty">None in hand</div>
-            ) : (
-              <div className="side-rail">
-                {sideHand.map((card) => {
-                  const playable = !!canPlay[card.uid];
-                  const def = getCardDef(card.defId);
-                  return (
-                    <button
-                      key={card.uid}
-                      type="button"
-                      className={`side-card ${playable ? 'playable' : ''} ${
-                        selected?.uid === card.uid ? 'selected' : ''
-                      }`}
-                      onMouseEnter={hoverFlip}
-                      onClick={() => {
+            <div
+              className={`hand-rail ${
+                hand.length > 16
+                  ? 'densest'
+                  : hand.length > 11
+                    ? 'dense'
+                    : hand.length > 7
+                      ? 'tight'
+                      : ''
+              }`}
+            >
+              {hand.length === 0 && <div className="hand-empty">No cards left.</div>}
+              {hand.map((card, i) => {
+                const playable = !!canPlay[card.uid];
+                const breakCard = isBreakCard(card);
+                const def = getCardDef(card.defId);
+                // A hand held, not a row of tiles: the cards overlap, the middle
+                // of the fan rises and the ends tilt away — the shape of cards
+                // fanned in the player's own hand.
+                const n = hand.length;
+                const mid = (n - 1) / 2;
+                const off = mid === 0 ? 0 : (i - mid) / mid; // -1 … 1
+                const rot = off * 8;
+                // the raise, not the drop: the middle of the fan lifts and the
+                // ends stay on the baseline, so no card can dip off the bottom
+                // edge of the screen on a short window
+                const lift = -(1 - off * off) * 22;
+                const isSelected = selected?.uid === card.uid;
+                return (
+                  <div
+                    key={card.uid}
+                    className={`hand-card ${playable ? 'playable' : 'unplayable'} ${
+                      breakCard ? 'is-break' : ''
+                    } ${isSelected ? 'selected' : ''}`}
+                    style={{
+                      ['--rot' as string]: `${rot}deg`,
+                      ['--lift' as string]: `${lift}px`,
+                      zIndex: isSelected ? 60 : i,
+                    }}
+                    onMouseEnter={hoverFlip}
+                    onClick={() => {
+                      if (breakCard) {
+                        // A break is picked up, never fired from the hand: it
+                        // comes to the middle of the screen to be read first.
                         if (!isMyTurn) {
                           audio.play('error');
                           pushToast({ title: 'NOT YET', text: 'Wait for your turn.', style: 'bad' });
                           return;
                         }
-                        // Picked up, not fired: the card comes to the middle
-                        // so it can be read before it is confirmed.
                         openBreak(card);
-                      }}
-                      title={`${def.name} — ${playable ? 'pick it up' : 'cannot be played right now'}`}
-                    >
-                      <span className="side-card-inner">
-                        <CardView card={card} />
-                      </span>
-                      <span className="side-card-tag">
-                        {def.category === 'chaos' ? 'CHAOS' : 'RULE'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                        return;
+                      }
+                      if (playable) {
+                        audio.play('click');
+                        void handlePlay(card);
+                      } else {
+                        audio.play('error');
+                        const reason = !isMyTurn
+                          ? 'Wait for your turn.'
+                          : 'That card does not match the current colour, number or symbol.';
+                        pushToast({ title: 'NOT PLAYABLE', text: reason, style: 'bad' });
+                      }
+                    }}
+                    title={
+                      breakCard
+                        ? `${def.name} — ${playable ? 'pick it up' : 'cannot be played right now'}`
+                        : undefined
+                    }
+                  >
+                    {/* the card face already carries its CURSE / REWARD / CHAOS
+                        ribbon, so nothing is added here to say it twice */}
+                    <CardView card={card} showText={false} />
+                    {playable && !breakCard && <span className="playable-dot" />}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

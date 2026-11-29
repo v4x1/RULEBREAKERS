@@ -36,19 +36,25 @@ describe('game table layout', () => {
     expect(container.querySelector('.seat-anchor')).toBeNull();
   });
 
-  it('keeps number and action cards in the hand rail', () => {
+  it('holds every card — numbers, actions and breaks — in one hand', () => {
     const { container } = renderGame();
-    const main = [...container.querySelectorAll('.hand-card')];
-    expect(main.length).toBe(1);
+    // the fixture hand is one number, one curse and one chaos
+    const hand = [...container.querySelectorAll('.hand-card')];
+    expect(hand.length).toBe(3);
+    // one fan, not a fan plus a second rail
+    expect(container.querySelectorAll('.hand-rail').length).toBe(1);
+    expect(container.querySelector('.side-pillar')).toBeNull();
+    expect(container.querySelector('.side-card')).toBeNull();
   });
 
-  it('puts breaks — curses, rewards and chaos — in a separate pillar', () => {
+  it('still marks which cards in the hand are breaks', () => {
     const { container } = renderGame();
-    const side = [...container.querySelectorAll('.side-card')];
-    expect(side.length).toBe(2);
-    // and they are not duplicated into the main fan
-    expect(container.querySelectorAll('.hand-card').length).toBe(1);
-    expect(container.querySelector('.side-pillar')).toBeTruthy();
+    const breaks = [...container.querySelectorAll('.hand-card.is-break')];
+    expect(breaks.length).toBe(2);
+    // The kind stays readable without a separate pillar to name it: the card
+    // face carries its own CURSE / REWARD / CHAOS ribbon.
+    const ribbons = breaks.map((b) => b.querySelector('.kind-ribbon')?.textContent);
+    expect(ribbons).toEqual(['CURSE', 'CHAOS']);
   });
 
   it('lays opponents out as a readable column, not a squeezed ring', () => {

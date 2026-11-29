@@ -26,7 +26,7 @@ describe('match screen cascade', () => {
   it('declares each layout container exactly once', () => {
     // Two rules for the same selector is how the last drift happened: the old
     // one silently kept winning where it was more specific.
-    for (const sel of ['.game-hud', '.table-wrap', '.hand-row', '.side-pillar']) {
+    for (const sel of ['.game-hud', '.table-wrap', '.hand-row']) {
       expect({ sel, count: rulesFor(sel).length }).toEqual({ sel, count: 1 });
     }
   });
@@ -83,7 +83,9 @@ describe('match screen cascade', () => {
 
   it('never leaves a rule for an element the markup no longer has', () => {
     const markup = readFileSync(path.resolve(__dirname, '../src/screens/GameScreen.tsx'), 'utf8');
-    for (const cls of ['seat-fan', 'area-A::after', 'area-B::before']) {
+    // The break pillar is gone: breaks live in the hand, so its styles must be
+    // gone too rather than left behind as dead weight.
+    for (const cls of ['seat-fan', 'area-A::after', 'area-B::before', 'side-pillar', 'side-card']) {
       const base = cls.split('::')[0].split(' ')[0].replace('.', '');
       if (cls.includes('::')) continue; // pseudo-elements have no markup
       const used = new RegExp(`className="[^"]*\\b${base}\\b`).test(markup);
