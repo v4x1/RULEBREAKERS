@@ -31,10 +31,12 @@ import {
   getCardDef,
   isPlayableOnMainPile,
 } from '../shared/catalogue';
+import { MAX_PLAYERS, MIN_PLAYERS } from '../shared/config';
 import { Rng } from './rng';
 
-export const MAX_PLAYERS = 8;
-export const MIN_PLAYERS = 2;
+// Re-exported so existing callers (`server/rooms.ts`, `server/host.ts`) keep
+// importing them from the engine; the number itself lives in shared/config.
+export { MAX_PLAYERS, MIN_PLAYERS };
 
 export const DEFAULT_OPTIONS: GameOptions = {
   cursePool: 'classic',
@@ -99,6 +101,11 @@ export class GameEngine {
     seed: number = Math.floor(Math.random() * 2 ** 31),
     policy: Partial<RuleDeactivationPolicy> = {},
   ): GameEngine {
+    // The cap is enforced here too, not only at the lobby door: a room created
+    // before the table shrank must not deal a five-seat match.
+    if (players.length > MAX_PLAYERS) {
+      throw new GameError('NO_SEATS', `A table seats at most ${MAX_PLAYERS} players`);
+    }
     const opts: GameOptions = { ...DEFAULT_OPTIONS, ...options };
     const rng = new Rng(seed);
     const defs = buildBaseDeck(opts.cursePool);

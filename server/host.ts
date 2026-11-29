@@ -305,7 +305,7 @@ export class GameHost {
     } catch (e) {
       const msg = (e as Error).message;
       const map: Record<string, string> = {
-        ROOM_FULL: 'That room is full (8 players).',
+        ROOM_FULL: `That room is full (${MAX_PLAYERS} players).`,
         GAME_IN_PROGRESS: 'That match has already started.',
         NAME_TAKEN: 'Someone in that room already has that name.',
       };
@@ -348,7 +348,9 @@ export class GameHost {
     const { room, playerId } = ctx;
     if (room.hostId !== playerId) return { ok: false, error: 'Only the host can add bots' };
     if (room.phase !== 'lobby') return { ok: false, error: 'The match already started' };
-    if (room.players.length >= MAX_PLAYERS) return { ok: false, error: 'Room is full (8 players)' };
+    if (room.players.length >= MAX_PLAYERS) {
+      return { ok: false, error: `Room is full (${MAX_PLAYERS} players)` };
+    }
     try {
       const rng = new Rng(this.transport.now() + room.players.length);
       const name = pickBotName(rng, room.players.map((p) => p.name));

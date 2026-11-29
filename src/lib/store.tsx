@@ -16,6 +16,7 @@ import type {
 } from '../../shared/types';
 import { emitAck, getSocket, type GamePayload } from './socket';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
+import { MAX_PLAYERS } from '../../shared/config';
 import { audio } from './audio';
 
 export type Screen = 'menu' | 'play' | 'identity' | 'lobby' | 'game' | 'howto' | 'settings';
@@ -384,7 +385,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   SOLO_TAB:
     'That code can only find a room in another tab of this same browser. Open the lobby tab here — a different browser or device needs the game server.',
   GAME_IN_PROGRESS: 'That match has already started.',
-  ROOM_FULL: 'That room is full (8 players).',
+  ROOM_FULL: `That room is full (${MAX_PLAYERS} players).`,
   NAME_TAKEN: 'Someone there already has that name.',
   TIMEOUT: 'The server did not answer. Try again.',
   NOT_IN_ROOM: 'You are not in that room anymore.',

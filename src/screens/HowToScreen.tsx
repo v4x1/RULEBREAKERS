@@ -69,7 +69,7 @@ export function HowToScreen() {
             <Panel className="howto-section"><div id="howto-basics" />
               <h2>1 · Basics</h2>
               <p>
-                2–8 players sit around the illustrated table. Everyone gets 7 cards and one card starts
+                2–4 players sit around the table. Everyone gets 7 cards and one card starts
                 face-up in the middle. Play a matching card, stack effects, and curse your friends.
               </p>
               <p>

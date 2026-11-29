@@ -50,6 +50,11 @@ export function GameScreen() {
    *
    * A column down one side read as a list of players next to a card pile; the
    * game is a table, so the seats have to surround the thing being played on.
+   *
+   * The table seats at most four, so each size gets its own hand-placed
+   * arrangement rather than one arc formula squeezed into however many seats
+   * turn up. Two opponents face each other across the top; three form a
+   * shallow horseshoe so nobody is hidden behind the deck.
    */
   const seats = useMemo(() => {
     if (!game) return [];
@@ -57,17 +62,31 @@ export function GameScreen() {
     const ordered = [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
     const others = ordered.filter((p) => p.id !== game.youId);
     const n = others.length;
+    // Centres, as a percentage of the stage, read left to right from your seat:
+    // the first name on the left is the next player in turn order. The top row
+    // is deliberately not on the top edge — a seat panel is taller than it looks
+    // (avatar, hand, badges), and a seat pinned at 13% had its avatar clipped
+    // off the screen on a short window.
+    const layout: Record<number, Array<[number, number]>> = {
+      1: [[50, 18]],
+      2: [
+        [19, 24],
+        [81, 24],
+      ],
+      3: [
+        [14, 36],
+        [50, 16],
+        [86, 36],
+      ],
+    };
+    const spots = layout[n];
     return others.map((player, i) => {
-      // Sweep the top arc from your left-hand neighbour round to your right,
-      // never the bottom edge, which belongs to you and your hand.
-      const t = n === 1 ? 0.5 : i / (n - 1);
+      if (spots) return { player, x: spots[i][0], y: spots[i][1] };
+      // Defensive only: a match larger than the table (an old saved room, a
+      // hand-built test fixture). Fan them across the same top arc.
+      const t = i / Math.max(1, n - 1);
       const angle = Math.PI * (1 - 0.06 - 0.88 * t);
-      return {
-        player,
-        // The first seat after you sits on your left, as turn order reads.
-        x: 50 + Math.cos(angle) * 38,
-        y: 42 - Math.sin(angle) * 30,
-      };
+      return { player, x: 50 + Math.cos(angle) * 38, y: 42 - Math.sin(angle) * 30 };
     });
   }, [game?.players, game?.youId]);
 

@@ -311,6 +311,9 @@
    `--lift` is the card's place in the arch, set inline per card; hover adds to
    it rather than replacing it, so the fan never collapses on the way up.
    It also sharpens: a card in shadow under your pointer should read as lit. */
+/* Lift and grow on hover; lift a little more when selected. The ring that says
+   "you can play this" is not part of these rules — it belongs to the card face,
+   see the playable rules further down, so only one ring is ever drawn. */
 .hand-card.playable:hover,
 .hand-card.playable:focus-visible {
   transform: translateY(calc(var(--lift, 0px) - 30px)) rotate(var(--rot, 0deg)) scale(1.22);
@@ -318,8 +321,7 @@
   filter: brightness(1.08) saturate(1.05);
   box-shadow:
     0 10px 0 rgba(0, 0, 0, 0.34),
-    0 22px 34px rgba(0, 0, 0, 0.45),
-    0 0 0 3px rgba(199, 243, 107, 0.85);
+    0 22px 34px rgba(0, 0, 0, 0.45);
 }
 /* selected stays the highest thing on screen, above any arch peak or hover */
 .hand-card.selected {
@@ -327,8 +329,7 @@
   z-index: 80;
   box-shadow:
     0 10px 0 rgba(0, 0, 0, 0.34),
-    0 22px 34px rgba(0, 0, 0, 0.45),
-    0 0 0 4px var(--lime);
+    0 22px 34px rgba(0, 0, 0, 0.45);
 }
 .hand-card.unplayable {
   filter: saturate(0.55) brightness(0.72);
@@ -618,11 +619,33 @@
 .card:has(.card-art) .card-stamp {
   display: none;
 }
-/* Playability must stay legible over a colourful face. */
+/* Playability must stay legible over a colourful face.
+   The green ring is a spread box-shadow on the CARD FACE, never on the wrapper.
+   A spread shadow grows with the element's corner radius, so it traces the
+   rounded card. The wrapper `.hand-card` is an unrounded box around a rounded
+   card, so a ring on it comes out square — that square was the extra stroke
+   drawn behind the card's own green edge.
+   Every state below *replaces* the ring; none of them adds a second one. */
 .card:has(.card-art).playable,
-.hand-card.playable .card {
+.hand-card.playable > .card {
   box-shadow:
     0 0 0 3px var(--lime),
     0 6px 0 rgba(0, 0, 0, 0.35),
     0 10px 20px rgba(0, 0, 0, 0.4);
+}
+.hand-card.playable:hover > .card,
+.hand-card.playable:focus-visible > .card {
+  box-shadow:
+    0 0 0 4px rgba(199, 243, 107, 0.92),
+    0 10px 0 rgba(0, 0, 0, 0.34),
+    0 18px 28px rgba(0, 0, 0, 0.45);
+}
+/* Selected: one ring, wider and fully opaque. A second translucent halo was
+   tried and dropped — two concentric greens read as the same doubled stroke
+   that caused the square edge in the first place. */
+.hand-card.selected > .card {
+  box-shadow:
+    0 0 0 5px var(--lime),
+    0 10px 0 rgba(0, 0, 0, 0.34),
+    0 18px 28px rgba(0, 0, 0, 0.45);
 }

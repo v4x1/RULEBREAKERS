@@ -44,8 +44,11 @@ describe('in-browser game host', () => {
     expect(start.ok).toBe(true);
 
     // Bots move on ~1.1s timers, so give the match a few seconds of real time
-    // and act whenever it is actually our turn.
-    const deadline = Date.now() + 4_500;
+    // and act whenever it is actually our turn. Six seconds, not four: under a
+    // full parallel suite run the runner can starve these timers, and a window
+    // that is only wide enough for one beat made the log assertion below fail
+    // for scheduling, not for a frozen table.
+    const deadline = Date.now() + 6_500;
     let seenCount = states.length;
     let silentSince = Date.now();
     while (Date.now() < deadline) {

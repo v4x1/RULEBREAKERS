@@ -111,6 +111,15 @@ auto-activate.
 
 ## Multiplayer
 
+- **Four seats, maximum.** The table was designed around 8, but eight hands around one
+  pile means a player waits seven turns between moves and the ring has to be squeezed so
+  thin the names collide. `shared/config.ts → MAX_PLAYERS = 4` is the single number the
+  engine, the host and the UI read; rooms reject a fifth player and a fifth bot, and
+  `GameEngine.create()` refuses to deal a larger match.
+- The match screen lays seats out by table size, not by one arc formula: one opponent
+  sits across the table, two face you from the top corners, three form a shallow horseshoe
+  (left, centre, right) so none of them hides behind the deck. The lobby shows the same
+  four chairs before the match starts.
 - Server-authoritative; hands are stripped per player. Actions are validated server-side.
 - Duplicate actions are rejected because state changes between requests (a card played
   twice fails the second time with "Card not in hand").

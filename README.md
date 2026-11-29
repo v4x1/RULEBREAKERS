@@ -1,7 +1,7 @@
 # RULEBREAKERS
 
 A complete, playable, server-authoritative multiplayer card game for the browser.
-2–8 players, UNO-style core, persistent curses, rewards, chaos cards and a fifth
+2–4 players, UNO-style core, persistent curses, rewards, chaos cards and a fifth
 colour that does not exist until someone dares to summon it.
 
 ![logo](public/logo.png)
@@ -77,7 +77,7 @@ Instead of disabling the game, the client picks a transport at startup
 
 | Mode | When | What you get |
 | --- | --- | --- |
-| **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–8 humans, bots allowed |
+| **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–4 humans, bots allowed |
 | **local** | No server URL, and `VITE_LOCAL_MODE=1` or the Pages hostname | The **same** engine running in the browser: matches against bots, plus real play between tabs/windows on the same device |
 
 Both modes drive the identical code in `server/host.ts` — every room and game
