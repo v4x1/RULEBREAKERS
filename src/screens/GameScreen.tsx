@@ -184,9 +184,9 @@ export function GameScreen() {
         [100 - SEAT_EDGE_X, SEAT_TOP_Y],
       ],
       3: [
-        [SEAT_EDGE_X, 40],
-        [50, 17],
-        [100 - SEAT_EDGE_X, 40],
+        [SEAT_EDGE_X, 38],
+        [50, 16],
+        [100 - SEAT_EDGE_X, 38],
       ],
     };
     const spots = layout[n];

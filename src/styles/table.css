@@ -1255,10 +1255,15 @@
   max-height: 100%;
   box-sizing: border-box;
 }
+/* The piles sit below the opposite seat, not dead centre. A seat panel is 204px
+   tall and the top seat is at 17%, so a pile block pinned at 50% left its top
+   edge 5px under that seat's hand — the cards were there, hidden behind it.
+   Above the vertical middle there is nothing but the seat's own header, so the
+   piles start below the hand instead. */
 .table-wrap > .table-center {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 56%;
   transform: translate(-50%, -50%);
 }
 /* The corner, not the ring band: seats occupy the top arc and the left/right

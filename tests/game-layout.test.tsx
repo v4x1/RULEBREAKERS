@@ -9,6 +9,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { ClientGameState } from '../shared/types';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
@@ -155,6 +157,16 @@ describe('game table layout', () => {
     expect(front.x).toBeCloseTo(50, 0);
     expect(front.y).toBeLessThan(left.y - 10);
     expect(front.y).toBeLessThan(right.y - 10);
+  });
+
+  it('keeps the piles clear of the opposite seat', () => {
+    // The centre block was pinned at 50% while the top seat's hand reached down
+    // to 554px on an 800px stage: the discard pile's top edge was *behind* the
+    // seat's cards. It now sits below the vertical middle.
+    const css = readFileSync(path.join('src', 'styles', 'table.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.table-wrap > .table-center'));
+    const top = Number(rule.match(/top:\s*([\d.]+)%/)?.[1]);
+    expect(top).toBeGreaterThan(50);
   });
 
   it('never stacks two seats on top of each other as the table fills', () => {
