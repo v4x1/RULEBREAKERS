@@ -39,16 +39,24 @@ the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 
 ### Cloudflare Pages
 
-`wrangler.toml` is set up for Cloudflare Pages. The dashboard settings must be:
+`wrangler.toml` configures the build, so no dashboard settings are required:
 
-| Setting | Value |
-| --- | --- |
-| Build command | `npm run build:pages` |
-| Build output directory | `dist` |
-| Node version | 22 (from `.nvmrc` / `engines`) |
+```toml
+[build]
+command = "npm run build:pages"
+
+[build.environment]
+VITE_LOCAL_MODE = "1"
+NODE_VERSION = "22"
+```
+
+Cloudflare reads this file during a Pages build. With no `[build]` command it
+prints *"No build command specified. Skipping build step."* and then fails with
+*"Output directory dist not found"* — the build never ran. A comment is not
+configuration.
 
 Node 22 matters: several dependencies in the lockfile declare `>=22`, and
-Cloudflare's default image is older, so the install can fail before the build
+Cloudflare's default image is older, so `npm ci` can fail before the build
 starts.
 
 Publishing the repository root instead of `dist` serves the raw source tree, so
