@@ -1879,10 +1879,22 @@ export class GameEngine {
       return { ok: true };
     }
 
-    // Mandatory: keep drawing until a playable card shows up.
+    /*
+     * The last resort: no playable card, so draw one.
+     *
+     * This used to dig through the pile until a playable card appeared, which
+     * meant a single click could pull eleven cards — the pile visibly emptying
+     * and one player's hand visibly ballooning, with no explanation on screen
+     * beyond "MANDATORY DRAW". That is a glitch however you label it: a player
+     * clicked once and half the deck moved.
+     *
+     * One card, one click. If it cannot be played, the turn ends — which is the
+     * same outcome the dig was reaching for, without the hand and the pile
+     * lurching. The mandatory draw still exists; it is just one card.
+     */
     let found: Card | null = null;
     let draws = 0;
-    while (this.state.deck.length > 0) {
+    while (this.state.deck.length > 0 && draws === 0) {
       const c = this.state.deck.pop()!;
       p.hand.push(c);
       this.tintIfGoblin(c, playerId);
@@ -1892,7 +1904,6 @@ export class GameEngine {
         found = c;
         break;
       }
-      if (draws > 120) break;
     }
     this.emit('draw:forced', {
       playerId,

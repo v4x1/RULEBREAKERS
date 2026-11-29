@@ -202,22 +202,41 @@ describe('drawing rules', () => {
     expect(e.state.turnState.playerId).toBe('p1');
   });
 
-  it('mandatory draw keeps drawing until a playable card appears', () => {
+  it('mandatory draw takes exactly one card, never a handful', () => {
+    // "I noticed other players' cards like become so, so much... then all of
+    // them go to him because he just clicked once." The mandatory draw used to
+    // dig through the pile until something playable turned up, so one click
+    // could move eleven cards. One click, one card.
     const e = makeEngine(2);
     setTurn(e, 'p0');
     e.state.discard = [{ uid: 'top', defId: 'n:red:5:0' }];
     e.state.activeColor = 'red';
     e.player('p0').hand = [];
-    // deck is drawn from the end: last entry is drawn first
+    // deck is drawn from the end: last entry is drawn first — and it is not
+    // playable, so the old code would have kept going
     e.state.deck = [
       { uid: 'win', defId: 'n:red:9:0' },
       { uid: 'z2', defId: 'n:green:2:0' },
       { uid: 'z1', defId: 'n:blue:1:0' },
     ];
     e.draw('p0');
-    expect(e.player('p0').hand).toHaveLength(3);
+    expect(e.player('p0').hand).toHaveLength(1);
+    expect(e.player('p0').hand[0].uid).toBe('z1');
+    expect(e.state.deck).toHaveLength(2);
+    // It could not be played, so the turn is over rather than left hanging.
+    expect(e.state.turnState.playerId).toBe('p1');
+  });
+
+  it('plays the card it just drew when that card is playable', () => {
+    const e = makeEngine(2);
+    setTurn(e, 'p0');
+    e.state.discard = [{ uid: 'top', defId: 'n:red:5:0' }];
+    e.state.activeColor = 'red';
+    e.player('p0').hand = [];
+    e.state.deck = [{ uid: 'win', defId: 'n:red:9:0' }];
+    e.draw('p0');
+    expect(e.player('p0').hand).toHaveLength(1);
     expect(e.state.turnState.drawnCardUid).toBe('win');
-    expect(e.state.deck.length).toBe(0);
   });
 
   it('passes when the draw pile is empty and nothing is playable', () => {

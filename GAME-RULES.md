@@ -20,7 +20,10 @@ Anything marked **configurable** can be changed without touching the engine's lo
 
 - **Drawing.** Drawing is optional while a playable card exists. A voluntary draw of a
   playable card lets you play *only that card*; otherwise your turn ends immediately.
-  With no playable card you draw until one appears and may play it. Nothing recycles.
+  With no playable card you **draw exactly one card** and may play it if it fits; if it
+  does not, the turn ends. It used to dig until a playable card appeared, which let one
+  click move eleven cards from the pile to a hand — indistinguishable from a glitch, and
+  it was one. Nothing recycles.
 - **Empty draw pile.** No recycling. With no playable card you pass automatically. If a
   player *cannot even act* (no card, no pile) the turn passes.
 - **Passing.** "End turn" is available after drawing without playing, and only then.
