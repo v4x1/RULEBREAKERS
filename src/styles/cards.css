@@ -295,6 +295,10 @@
 .hand-card {
   cursor: pointer;
   position: relative;
+  /* The arch. One transform for every state — the fan angle, the raised middle
+     and whatever the pointer/selection adds — so a hover is a *transition*
+     from one place in the fan to another, not a jump. */
+  transform: translateY(var(--lift, 0px)) rotate(var(--rot, 0deg));
   /* Select and pick-up are animations, not jumps: the card eases over a fifth
      of a second with a soft overshoot. The inline transform holds the card's
      place in the arch, so the transition covers the whole transform. */
@@ -305,11 +309,18 @@
     filter 0.2s ease;
   will-change: transform;
 }
-/* Hover does nothing — not even a stacking change.
-   It used to lift the card, grow it, brighten its ring and fire the flip
-   sample. All four said "this card is being played" when the truth was "the
-   pointer is resting here". A card now answers the pointer with its cursor
-   alone; the lift, the grow and the sound belong to the play. */
+/* Hover: the card in the fan comes up and forward, easing over a fifth of a
+   second. It is motion and nothing else — no sound (a resting pointer must not
+   make noise) and no ring (the ring means "you can play this", and a card that
+   gained one under the pointer looked like it had just been marked playable).
+   The card that is already playable keeps its green ring the whole time. */
+.hand-card:hover {
+  transform: translateY(calc(var(--lift, 0px) - 18px)) rotate(var(--rot, 0deg)) scale(1.06);
+  z-index: 70;
+}
+.hand-card.unplayable:hover {
+  filter: saturate(0.72) brightness(0.86);
+}
 .hand-card.playable:focus-visible {
   z-index: 70;
 }
@@ -324,12 +335,12 @@
   filter: saturate(0.55) brightness(0.72);
   cursor: not-allowed;
 }
-/* Nothing at all on hover, playable or not. */
 
 /* Reduced motion: the lift stays (it is information: which card you are on)
-   but the zoom and the bounce go. */
+   but it arrives instantly instead of bouncing. */
 @media (prefers-reduced-motion: reduce) {
-  .hand-card {
+  .hand-card,
+  .hand-card:hover {
     transition-duration: 0.01ms;
   }
 }
@@ -549,8 +560,8 @@
     0 6px 0 rgba(0, 0, 0, 0.35),
     0 10px 20px rgba(0, 0, 0, 0.4);
 }
-/* No hover ring either: the green ring is for cards you can play, and it is
-   already on those before you touch them. */
+/* Focus (keyboard) gets the same ring, brighter: it must be visible where a
+   hover is not, because there is no pointer to follow. */
 .hand-card.playable:focus-visible > .card {
   box-shadow:
     0 0 0 4px rgba(199, 243, 107, 0.92),

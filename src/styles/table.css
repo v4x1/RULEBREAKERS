@@ -462,6 +462,23 @@
   margin-left: var(--hand-shift);
   transform: translateY(var(--lift, 0px)) rotate(var(--rot, 0deg));
   transform-origin: 50% 94%;
+  /* The fan's stacking order: later cards overlap earlier ones. Overridable by
+     the hover/selected rules below, which an inline style could not be. */
+  z-index: var(--stack, 0);
+}
+/* Hover in the hand you actually play from.
+   This must live here, not only in cards.css: `.hand-rail .hand-card` is more
+   specific than `.hand-card:hover`, so a hover rule written there was silently
+   outranked and produced no movement at all. Like the cards.css rules this is
+   motion only — no ring, no sound. */
+.hand-rail .hand-card:hover {
+  transform: translateY(calc(var(--lift, 0px) - 18px)) rotate(var(--rot, 0deg)) scale(1.06);
+  z-index: 70;
+}
+.hand-rail .hand-card.selected,
+.hand-rail .hand-card:hover.selected {
+  transform: translateY(calc(var(--lift, 0px) - 24px)) rotate(var(--rot, 0deg)) scale(1.08);
+  z-index: 80;
 }
 .hand-rail .hand-card:first-child {
   margin-left: 0;
@@ -1428,9 +1445,16 @@
 .reveal-slot.is-open .reveal-face {
   transform: rotateY(0deg);
 }
-/* Pointing at an opponent's card changes nothing on screen either. The lift
-   and the ring both read as a play across the table; only a held card (the
-   committed choice) marks itself. */
+/* Pointing at an opponent's card lifts it a little, so you can see whose hand
+   is being pointed at. No ring: a ring reads as a committed play across the
+   table, and only a held card wears one. */
+.opponent-hand .card-back:hover {
+  /* Same transform the arch uses, plus the lift — so the card keeps its place
+     in the fan and its held posture while the pointer is on it. */
+  transform: translateY(calc(var(--l, 0px) - var(--hold, 0) * 12px - 10px))
+    rotate(var(--r, 0deg)) scale(calc(1 + var(--hold, 0) * 0.1));
+  z-index: 20;
+}
 /* Holding: this is the card they are about to play. Louder, and it carries a
    lime ring, so a committed choice reads at a glance. */
 .opponent-hand .card-back.is-holding {
@@ -1440,8 +1464,8 @@
     0 0 0 3px var(--lime);
   filter: brightness(1.12);
 }
-/* And the seat answers only for a *held* card. Pointing at a card leaves the
-   whole table still — no ring, no brightening, nothing to mistake for a move. */
+/* The seat itself answers only for a *held* card. Pointing does not flare the
+   avatar: that read as "they are playing" from across the table. */
 .opponent[data-gesture='holding'] .seat-frame {
   box-shadow: 0 0 0 4px var(--lime), 0 6px 0 rgba(0, 0, 0, 0.4);
 }
@@ -1957,8 +1981,12 @@
   cursor: pointer;
   outline: none;
 }
-/* Pointing at a card to steal does nothing but point — no lift, no glow, no
-   ring. Picking one (below) is the move, and that is where the motion is. */
+/* Pointing at a card to steal raises it out of the row so you can see which one
+   you are about to take. Motion only: no ring, no sound. */
+.steal-card:hover {
+  transform: translateY(calc(var(--lift, 0px) - 14px)) rotate(var(--r, 0deg)) scale(1.05);
+  z-index: 20;
+}
 .steal-card.is-picked {
   transform: translateY(-34px) rotate(0deg) scale(1.2);
 }
