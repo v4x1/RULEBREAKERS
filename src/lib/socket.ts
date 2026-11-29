@@ -46,8 +46,11 @@ function prefersLocal(): boolean {
   // A build flag lets the Pages workflow bake in local mode deterministically.
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
   if (env?.VITE_LOCAL_MODE === '1') return true;
-  // Fallback: a static deployment is identified by the Pages host.
-  return typeof location !== 'undefined' && /\.github\.io$/.test(location.hostname);
+  // Fallback for static hosts other than GitHub Pages (Cloudflare Pages and
+  // friends). Without this, a build that did not receive VITE_LOCAL_MODE
+  // would try to reach a server that does not exist and time out.
+  if (typeof location === 'undefined') return false;
+  return /\.github\.io$/.test(location.hostname) || /\.pages\.dev$/.test(location.hostname);
 }
 
 export function getMode(): Mode {

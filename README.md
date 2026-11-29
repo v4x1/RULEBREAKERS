@@ -45,6 +45,11 @@ the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 | --- | --- |
 | Build command | `npm run build:pages` |
 | Build output directory | `dist` |
+| Node version | 22 (from `.nvmrc` / `engines`) |
+
+Node 22 matters: several dependencies in the lockfile declare `>=22`, and
+Cloudflare's default image is older, so the install can fail before the build
+starts.
 
 Publishing the repository root instead of `dist` serves the raw source tree, so
 the browser requests `/src/main.tsx` and cannot run it — a blank page. The

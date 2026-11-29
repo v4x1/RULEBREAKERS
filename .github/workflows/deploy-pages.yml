@@ -24,8 +24,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # 22 matches local development; 20 is deprecated on current runners.
-          node-version: 22
+          # Keep in step with .nvmrc / engines, so CI and the Cloudflare build
+          # resolve the same dependency tree.
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Environment info
