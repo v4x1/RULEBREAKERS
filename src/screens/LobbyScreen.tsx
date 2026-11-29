@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_PLAYERS, MIN_PLAYERS } from '../../shared/config';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Logo, Panel } from '../components/ui';
@@ -16,7 +17,7 @@ export function LobbyScreen() {
   if (!room) return null;
   const me = room.players.find((p) => p.id === playerId);
   const isHost = room.hostId === playerId;
-  const allReady = room.players.length >= 2 && room.players.every((p) => p.ready);
+  const allReady = room.players.length >= MIN_PLAYERS && room.players.every((p) => p.ready);
 
   async function start() {
     setError(null);
@@ -37,11 +38,16 @@ export function LobbyScreen() {
     );
   }
 
+  /**
+   * The chairs are the table.
+   *
+   * The lobby used to grow a column of empty seats as people arrived, capped at
+   * eight, so it never showed the shape of the match you were about to play.
+   * Now the table always seats four, in seating order, so you can see who is
+   * sitting where — and which chairs are still free.
+   */
   const slots = [...room.players];
-  while (slots.length < Math.min(8, Math.max(4, room.players.length + 2))) {
-    // keep a couple of empty chairs visible for atmosphere
-    slots.push(null as never);
-  }
+  while (slots.length < MAX_PLAYERS) slots.push(null as never);
 
   return (
     <div className="screen">
@@ -52,7 +58,7 @@ export function LobbyScreen() {
           <div className="panel-top">
             <h2 className="panel-title">Waiting lobby</h2>
             <span className="pill">
-              {room.players.length}/8 players
+              {room.players.length}/{MAX_PLAYERS} players
             </span>
           </div>
 
@@ -70,7 +76,9 @@ export function LobbyScreen() {
           <div className="lobby-progress" aria-hidden="true">
             <div
               className="lobby-progress-fill"
-              style={{ width: `${Math.round((room.players.filter((p) => p.ready).length / 8) * 100)}%` }}
+              style={{
+                width: `${Math.round((room.players.filter((p) => p.ready).length / MAX_PLAYERS) * 100)}%`,
+              }}
             />
             <span className="lobby-progress-text">
               {room.players.filter((p) => p.ready).length} of {room.players.length} ready
@@ -80,7 +88,11 @@ export function LobbyScreen() {
           <div className="lobby-grid">
             {slots.map((p, i) =>
               p ? (
-                <div key={p.id} className={`lobby-player ${p.ready ? 'ready' : ''}`}>
+                <div
+                  key={p.id}
+                  className={`lobby-player ${p.ready ? 'ready' : ''} ${p.id === playerId ? 'is-you' : ''}`}
+                  data-seat={i + 1}
+                >
                   <div className="lobby-avatar">
                     <AvatarView avatar={p.avatar} size={52} />
                   </div>
@@ -108,11 +120,11 @@ export function LobbyScreen() {
                   {!p.connected && <span className="offline-tag">offline</span>}
                 </div>
               ) : (
-                <div key={`empty-${i}`} className="lobby-empty">
+                <div key={`empty-${i}`} className="lobby-empty" data-seat={i + 1}>
                   <span className="lobby-empty-glyph" aria-hidden="true">
                     +
                   </span>
-                  <span>empty seat</span>
+                  <span>empty</span>
                 </div>
               ),
             )}
@@ -164,7 +176,7 @@ export function LobbyScreen() {
 
           {!allReady && (
             <div className="howto-note" style={{ marginBottom: 12 }}>
-              {room.players.length < 2
+              {room.players.length < MIN_PLAYERS
                 ? 'Invite at least one more player (or add a bot) before the host can start.'
                 : 'Everyone must be marked READY before the match can begin.'}
             </div>
@@ -174,7 +186,7 @@ export function LobbyScreen() {
             <Btn variant={me?.ready ? 'ghost' : 'lime'} onClick={() => { audio.play('click'); void toggleReady(); }}>
               {me?.ready ? 'Unready' : 'Ready up'}
             </Btn>
-            {isHost && room.players.length < 8 && (
+            {isHost && room.players.length < MAX_PLAYERS && (
               <Btn variant="ghost" onClick={() => { audio.play('click'); void addBot(); }}>
                 + Add bot
               </Btn>

@@ -1274,12 +1274,15 @@
   inset: 0;
   pointer-events: none;
 }
+/* Four seats, not eight, so each one finally has room: a wider panel with a
+   larger avatar. At eight the ring had to be squeezed to fit, and the names
+   were the first thing to collide. */
 .opponent {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: auto;
-  width: 168px;
-  padding: 7px 8px 8px;
+  width: 208px;
+  padding: 8px 10px 9px;
   border-radius: 16px;
   border: 3px solid rgba(20, 9, 34, 0.7);
   background: linear-gradient(180deg, rgba(58, 33, 88, 0.94), rgba(30, 15, 48, 0.94));
@@ -1302,8 +1305,8 @@
   gap: 8px;
 }
 .opponent .seat-frame {
-  width: 44px;
-  height: 44px;
+  width: 54px;
+  height: 54px;
   border-width: 3px;
   flex: 0 0 auto;
 }
@@ -1314,9 +1317,9 @@
   min-width: 0;
 }
 .opponent .seat-name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  max-width: 112px;
+  max-width: 136px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1334,8 +1337,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 62px;
-  margin-top: 5px;
+  height: 70px;
+  margin-top: 6px;
 }
 .opponent-hand .card-back {
   transform-origin: 50% 90%;
@@ -1587,7 +1590,11 @@
 /* ----------------------------------------------------------- small screens */
 @media (max-width: 1040px) {
   .opponent {
-    width: 132px;
+    width: 158px;
+  }
+  .opponent .seat-frame {
+    width: 46px;
+    height: 46px;
   }
   .break-confirm {
     flex-direction: column;
@@ -1621,6 +1628,20 @@
   .game-screen {
     --card-w: 92px;
     --card-h: 134px;
+  }
+  /* A shorter stage means less room between the top of the ring and the deck.
+     The seat panel shrinks a little rather than growing a scrollbar, so all
+     four seats stay whole and clear of the piles. */
+  .opponent {
+    width: 184px;
+    padding: 6px 8px 7px;
+  }
+  .opponent .seat-frame {
+    width: 46px;
+    height: 46px;
+  }
+  .opponent-hand {
+    height: 54px;
   }
 }
 

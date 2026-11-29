@@ -141,8 +141,12 @@ export class RoomManager {
 
   canStart(room: Room): { ok: boolean; reason?: string } {
     if (room.phase !== 'lobby') return { ok: false, reason: 'Match already started' };
-    if (room.players.length < MIN_PLAYERS) return { ok: false, reason: 'Need at least 2 players' };
-    if (room.players.length > MAX_PLAYERS) return { ok: false, reason: 'Room is full' };
+    if (room.players.length < MIN_PLAYERS) {
+      return { ok: false, reason: `Need at least ${MIN_PLAYERS} players` };
+    }
+    if (room.players.length > MAX_PLAYERS) {
+      return { ok: false, reason: `Room is full (${MAX_PLAYERS} players)` };
+    }
     if (!room.players.every((p) => p.ready)) return { ok: false, reason: 'Everyone must be ready' };
     return { ok: true };
   }

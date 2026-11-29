@@ -3,12 +3,13 @@ import { GameEngine } from '../server/engine';
 
 /** Drive complete bot-only matches and assert the engine never breaks. */
 describe('full-match simulation', () => {
+  // The table seats four now, so the largest match simulated is four.
   for (const [n, seed] of [
     [2, 1],
     [3, 7],
     [4, 42],
-    [6, 2024],
-    [8, 999],
+    [4, 2024],
+    [4, 999],
   ] as const) {
     it(`plays a ${n}-player match to completion (seed ${seed})`, () => {
       const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
