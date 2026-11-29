@@ -60,6 +60,19 @@ describe('game table layout', () => {
     expect(fanCards.length).toBeGreaterThan(0);
   });
 
+  it('paints every card with its illustrated face', () => {
+    const { container } = renderGame();
+    const cards = [...container.querySelectorAll('.card')];
+    expect(cards.length).toBeGreaterThan(0);
+    // Each card either shows artwork or is a face-down back — never a blank face.
+    for (const card of cards) {
+      const isBack = card.classList.contains('card-back');
+      const art = card.querySelector('img.card-art') as HTMLImageElement | null;
+      expect(isBack || !!art).toBe(true);
+      if (art) expect(art.getAttribute('src')).toMatch(/card-art|\/assets\/.*\.webp/);
+    }
+  });
+
   it('shows played breaks as a stack in the effect zone', () => {
     const game = mockGame({
       rules: [
