@@ -41,7 +41,9 @@ describe('error translation', () => {
 
   it('explains an impossible join instead of blaming the code', () => {
     const text = translateError('SOLO_TAB');
-    expect(text).toMatch(/only tab/i);
+    // Must name the real constraint: same browser, other tab.
+    expect(text).toMatch(/another tab of this same browser/i);
+    expect(text).toMatch(/different browser|device/i);
     expect(text).not.toMatch(/double-check/i);
   });
 

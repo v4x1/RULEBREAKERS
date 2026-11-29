@@ -382,7 +382,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   // With no other tab open, the code cannot exist here no matter how it is
   // typed — saying "wrong code" would send the player hunting for a typo.
   SOLO_TAB:
-    'This is the only tab open, so that code cannot be found here. Open the lobby tab in this browser on this same address, or create a room here.',
+    'That code can only find a room in another tab of this same browser. Open the lobby tab here — a different browser or device needs the game server.',
   GAME_IN_PROGRESS: 'That match has already started.',
   ROOM_FULL: 'That room is full (8 players).',
   NAME_TAKEN: 'Someone there already has that name.',

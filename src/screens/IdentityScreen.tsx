@@ -139,14 +139,22 @@ export function IdentityScreen() {
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
+              {localMode && (
+                <p className="field-hint">
+                  Room codes only find rooms in <strong>other tabs of this browser</strong>.
+                </p>
+              )}
             </Field>
           )}
 
           {localMode && (
             <div className="mode-note">
               <strong>This device</strong> — no game server is running, so matches run
-              in the browser. Open another tab on this device to play against a friend;
-              bots fill any empty seats. Same deck and same rules.
+              in the browser. Play against a friend in <em>another tab of this same
+              browser</em>; bots fill any empty seats. Same deck and same rules.
+              <br />
+              <strong>A code will not work in a different browser, a phone, or on
+              another device</strong> — those need the game server deployed.
             </div>
           )}
 
