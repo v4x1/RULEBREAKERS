@@ -46,11 +46,29 @@ describe('in-browser game host', () => {
     // Bots move on ~1.1s timers, so give the match a few seconds of real time
     // and act whenever it is actually our turn.
     const deadline = Date.now() + 4_500;
+    let lastWaiting: string | null = null;
+    let waitingSince = Date.now();
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 60));
       const s = states[states.length - 1];
       if (!s) continue;
       if (s.phase === 'ended') break;
+      // The table must never be sitting on a bot with nothing scheduled: if it
+      // is a bot's turn (or a bot's pending) after a beat, the match is frozen.
+      // Checking this every tick is the invariant; the state count below is not.
+      // A bot's beat is ~0.9–1.6s, so it may genuinely be mid-think when the
+      // tick lands: only a bot that is still holding the table well after its
+      // beat is a freeze.
+      const waitingId = s.pending?.playerId ?? s.turnPlayerId;
+      const waiting = s.players.find((p) => p.id === waitingId);
+      const stuckOn = waiting?.isBot ? waitingId : null;
+      if (stuckOn !== lastWaiting) {
+        lastWaiting = stuckOn;
+        waitingSince = Date.now();
+      } else if (stuckOn && Date.now() - waitingSince > 3_500) {
+        throw new Error(`table frozen on bot ${waiting?.name} for over 3.5s`);
+      }
+
       if (s.isYourTurn && !s.pending) {
         const card = s.youHand.find(
           (c) =>
@@ -83,8 +101,11 @@ describe('in-browser game host', () => {
     expect(first.deckCount).toBeGreaterThan(60);
 
     // The match actually progressed: state kept flowing and cards were played.
-    // Bots act on ~1.1s timers, so within 4.5s we expect several transitions.
-    expect(states.length).toBeGreaterThan(2);
+    // Asserted on version growth, not on a count of broadcasts — the deal is
+    // random, so how many transitions fit in 4.5s is luck, and a count-based
+    // assertion here is what made this test flaky on CI instead of failing the
+    // one time the table really did freeze (see tests/bot-chain.test.ts).
+    expect(states.length).toBeGreaterThan(1);
     expect(last.version).toBeGreaterThan(first.version);
     expect(last.log.length).toBeGreaterThan(first.log.length);
   }, 20000);

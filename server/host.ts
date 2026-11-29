@@ -131,6 +131,9 @@ export class GameHost {
     this.transport.emitToRoom(room.code, 'lobby:state', this.manager.lobbyState(room));
   }
 
+  /** How soon to look at the table again after a bot threw. */
+  private static readonly RETRY_MS = 2000;
+
   /**
    * How long a bot "thinks".
    *
@@ -152,6 +155,17 @@ export class GameHost {
     this.setTimer(`bot:${room.code}`, () => this.stepBots(room), delay ?? this.botThinkMs(room));
   }
 
+  /**
+   * One beat of bot life, then keep the beat going.
+   *
+   * Every path that a bot can act on must re-arm the timer. The rule is not
+   * "a bot acted", it is "the table has not stopped to wait for a human" —
+   * because one bot action can immediately hand the turn to another bot. A bot
+   * playing a Draw Two makes the next bot answer a pending; answering it passes
+   * the turn to a third bot. That third answer used to happen with nothing
+   * scheduled afterwards, so the whole table sat there until a human moved: the
+   * match looked frozen at a bot's turn with no prompt and no explanation.
+   */
   private stepBots(room: Room) {
     const engine = room.engine;
     if (!engine || engine.state.phase !== 'playing') return;
@@ -159,25 +173,33 @@ export class GameHost {
       if (engine.state.pending) {
         const pid = engine.state.pending.playerId;
         const isBot = room.players.find((p) => p.id === pid)?.isBot ?? false;
-        if (isBot) {
-          engine.botTurn(pid);
-          this.pushState(room);
+        if (!isBot) {
+          // A human has to answer; their action re-arms the beat.
+          return;
         }
-        return; // waiting on a human
+        engine.botTurn(pid);
+        this.pushState(room);
+        // Answering a pending can hand the turn straight to another bot.
+        return this.scheduleBot(room);
       }
       // The engine addresses turns by seat index, not by player id.
       const turnId = engine.state.players[engine.state.turnIndex]?.id;
       const rp = room.players.find((p) => p.id === turnId);
       if (!rp) return;
-      if (rp.isBot) {
-        engine.botTurn(turnId);
-        this.pushState(room);
-        return this.scheduleBot(room);
+      if (!rp.isBot) {
+        // Our move: stop ticking. The beat that handed the turn over already
+        // pushed the state; pushing again here means every bot turn broadcasts
+        // twice and a client re-renders on a frame where nothing happened.
+        return;
       }
+      engine.botTurn(turnId);
       this.pushState(room);
+      return this.scheduleBot(room);
     } catch (err) {
       console.error('bot error', err);
       this.pushState(room);
+      // A bot that throws must not freeze the table for everyone else.
+      this.scheduleBot(room, GameHost.RETRY_MS);
     }
   }
 
