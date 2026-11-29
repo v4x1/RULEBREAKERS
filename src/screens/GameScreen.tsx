@@ -260,6 +260,16 @@ export function GameScreen() {
    */
 
   const breakCount = hand.filter(isBreakCard).length;
+  /**
+   * Your turn, no prompt, and not one card in hand can be played. The engine
+   * lets you end the turn from here; the screen has to offer it.
+   */
+  const nothingToDo =
+    isMyTurn &&
+    !myPending &&
+    !game.turnState.drew &&
+    hand.length > 0 &&
+    hand.every((c) => !canPlay[c.uid]);
 
   const targetCandidates = game.players.filter(
     (p) => p.id !== game.youId && !p.finished,
@@ -507,9 +517,22 @@ export function GameScreen() {
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
-          {isMyTurn && !myPending && game.turnState.drew && (
-            <Btn variant="ghost" size="small" onClick={async () => { await act({ type: 'pass' }); }}>
-              End turn
+          {/* End turn appears once you have drawn — and always when your turn
+              has nothing left to do. Without the second case the banner can say
+              YOUR TURN with no playable card and no button to press, which is
+              the dead end players report as the game freezing. */}
+          {isMyTurn && !myPending && (game.turnState.drew || nothingToDo) && (
+            <Btn
+              variant={nothingToDo && !game.turnState.drew ? 'lime' : 'ghost'}
+              size="small"
+              onClick={async () => {
+                const res = await act({ type: 'pass' });
+                if (!res.ok && res.error) {
+                  pushToast({ title: 'CANNOT END TURN', text: res.error, style: 'bad' });
+                }
+              }}
+            >
+              {nothingToDo && !game.turnState.drew ? 'End turn — nothing to play' : 'End turn'}
             </Btn>
           )}
           {me && me.affectedBy.includes('oracle') && (

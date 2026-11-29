@@ -295,16 +295,27 @@
 .hand-card {
   cursor: pointer;
   position: relative;
+  /* The zoom is an animation, not a jump: the card eases up and out over a
+     fifth of a second, with a soft overshoot so it reads as being picked up.
+     The inline transform only holds the card's place in the arch, so hovering
+     animates the whole transform and the card never snaps. */
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.22s var(--ease-bounce),
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+  will-change: transform;
 }
 /* The hovered card rises out of the fan and grows, so the fan itself can stay
    compact: you read one card at full size without the whole hand growing.
    `--lift` is the card's place in the arch, set inline per card; hover adds to
-   it rather than replacing it, so the fan never collapses on the way up. */
+   it rather than replacing it, so the fan never collapses on the way up.
+   It also sharpens: a card in shadow under your pointer should read as lit. */
 .hand-card.playable:hover,
 .hand-card.playable:focus-visible {
   transform: translateY(calc(var(--lift, 0px) - 30px)) rotate(var(--rot, 0deg)) scale(1.22);
-  transform-origin: 50% 100%;
   z-index: 70;
+  filter: brightness(1.08) saturate(1.05);
   box-shadow:
     0 10px 0 rgba(0, 0, 0, 0.34),
     0 22px 34px rgba(0, 0, 0, 0.45),
@@ -313,7 +324,6 @@
 /* selected stays the highest thing on screen, above any arch peak or hover */
 .hand-card.selected {
   transform: translateY(calc(var(--lift, 0px) - 38px)) rotate(var(--rot, 0deg)) scale(1.16);
-  transform-origin: 50% 100%;
   z-index: 80;
   box-shadow:
     0 10px 0 rgba(0, 0, 0, 0.34),
@@ -327,6 +337,20 @@
 .hand-card.unplayable:hover {
   transform: translateY(calc(var(--lift, 0px) - 10px)) rotate(var(--rot, 0deg));
   filter: saturate(0.8) brightness(0.9);
+}
+/* A card that cannot be played still answers the pointer, just without the
+   green ring — silence would read as a broken hand. */
+
+/* Reduced motion: the lift stays (it is information: which card you are on)
+   but the zoom and the bounce go. */
+@media (prefers-reduced-motion: reduce) {
+  .hand-card {
+    transition-duration: 0.01ms;
+  }
+  .hand-card.playable:hover,
+  .hand-card.playable:focus-visible {
+    transform: translateY(calc(var(--lift, 0px) - 18px)) rotate(var(--rot, 0deg));
+  }
 }
 .hand-card .playable-dot {
   position: absolute;

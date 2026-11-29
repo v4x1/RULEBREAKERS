@@ -121,6 +121,20 @@ describe('the fan in your hand', () => {
     expect(selected[0]).toMatch(/z-index:\s*8\d/);
   });
 
+  it('animates the zoom instead of snapping to it', () => {
+    // "when i hover over a card make it zoom smoothly like an animation not
+    // immediatly become bigger". The base card had no transition on transform,
+    // so the hover rule applied on the next frame.
+    const [base] = rulesFor(cardsCss, '.hand-card');
+    expect(base).toMatch(/transition:/);
+    const transition = base.slice(base.indexOf('transition:'));
+    expect(transition).toMatch(/transform\s+\d/);
+    // a picked-up card settles rather than snapping: the bounce easing
+    expect(transition).toMatch(/var\(--ease-bounce\)/);
+    // and it eases back down too, rather than teleporting on mouse-out
+    expect(base).toMatch(/transform-origin/);
+  });
+
   it('is big enough to read, and no query shrinks it back', () => {
     const base = tokensCss.match(/--card-w:\s*(\d+)px/);
     expect(Number(base?.[1])).toBeGreaterThanOrEqual(100);
