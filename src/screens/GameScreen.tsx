@@ -27,8 +27,9 @@ const COLOR_HEX: Record<string, string> = {
  * Same shape as your own hand — a small curve, the middle of the fan raised,
  * the ends dropping away — but scaled down, because a seat panel is a corner of
  * the table rather than the table. The cards are full backs, not slivers: the
- * overlap tightens as the hand grows so a big hand still fits, and a pointed
- * card lifts out of the fan on its own, which is how you see somebody choosing.
+ * overlap tightens as the hand grows so a big hand still fits, and a *held*
+ * card lifts out of the fan on its own, which is how you see somebody commit.
+ * Pointing at a card moves nothing: hover is silent on this table.
  *
  * The box these have to fit is deliberately generous. A panel narrower than its
  * own fan is worse than a wide panel: the fan shrinks, the seat still reserves
@@ -75,7 +76,7 @@ function fanGeometry(count: number) {
   return { slice, scale, width, height: FAN_H * scale };
 }
 
-function fanStyle(index: number, count: number, pointed: 'hover' | 'holding' | null) {
+function fanStyle(index: number, count: number, held: boolean) {
   const { slice } = fanGeometry(count);
   const mid = (count - 1) / 2;
   const off = mid === 0 ? 0 : (index - mid) / mid; // -1 … 1
@@ -86,12 +87,11 @@ function fanStyle(index: number, count: number, pointed: 'hover' | 'holding' | n
   return {
     ['--r' as string]: `${rot}deg`,
     ['--l' as string]: `${lift}px`,
-    ['--pointed' as string]: pointed ? '1' : '0',
-    // Only a *held* card rises. Pointing at one rings it and brings it forward,
-    // but must not look like a play.
-    ['--hold' as string]: pointed === 'holding' ? '1' : '0',
+    // Only a *held* card rises or comes forward. Pointing at a card changes
+    // nothing at all — not even its place in the stack.
+    ['--hold' as string]: held ? '1' : '0',
     marginLeft: index === 0 ? 0 : -slice,
-    zIndex: pointed ? 20 : index,
+    zIndex: held ? 20 : index,
   };
 }
 
@@ -602,7 +602,11 @@ export function GameScreen() {
                 >
                   {Array.from({ length: shownHandCount(player, seatIndex) }).map((_, k) => {
                     const shown = openHand ? player.revealed?.[k] : undefined;
-                    const pointed = player.gesture?.at === k ? player.gesture.kind : null;
+                    // Only a *held* card is drawn. A hover gesture is
+                    // deliberately invisible: pointing at a card must not lift
+                    // it, ring it, or bring it forward, because all three read
+                    // as a play across the table.
+                    const held = player.gesture?.kind === 'holding' && player.gesture.at === k;
                     // Open Book flips the hand itself. A separate strip of tiny
                     // cards under the fan was a second, unreadable copy of a
                     // hand that was already on screen — you had to look away
@@ -611,12 +615,10 @@ export function GameScreen() {
                       <CardBack
                         key={shown?.uid ?? k}
                         size="fan"
-                        className={`reveal-slot ${shown ? 'is-open' : ''} ${
-                          pointed ? `is-pointed is-${pointed}` : ''
-                        }`}
+                        className={`reveal-slot ${shown ? 'is-open' : ''} ${held ? 'is-holding' : ''}`}
                         title={openHand ? 'Open Book — this hand is public' : undefined}
                         {...{
-                          style: fanStyle(k, shownHandCount(player, seatIndex), pointed),
+                          style: fanStyle(k, shownHandCount(player, seatIndex), held),
                         }}
                       >
                         {shown && <CardView card={shown} size="fan" className="reveal-face" />}
@@ -882,10 +884,6 @@ export function GameScreen() {
                       ['--lift' as string]: `${lift}px`,
                       zIndex: isSelected ? 60 : i,
                     }}
-                    onMouseEnter={() => gesture({ cardUid: card.uid, kind: 'hover' })}
-                    onMouseLeave={() => gesture({ kind: 'clear' })}
-                    onFocus={() => gesture({ cardUid: card.uid, kind: 'hover' })}
-                    onBlur={() => gesture({ kind: 'clear' })}
                     onClick={() => {
                       if (breakCard) {
                         // A break is picked up, never fired from the hand: it

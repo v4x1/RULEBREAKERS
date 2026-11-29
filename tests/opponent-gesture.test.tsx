@@ -8,8 +8,9 @@
  * let alone which card they were reaching for.
  *
  * What is now visible: every card in their hand, held in a small arch like your
- * own fan; the card they are reading lifts; the card they commit rises further
- * and takes a lime ring. What is *not* visible, and must never be: the face.
+ * own fan; the card they commit rises and takes a lime ring. A card they are
+ * merely *pointing at* does nothing at all — hover is silent on this table.
+ * What is *not* visible, and must never be: the face.
  * The wire carries a position (`at`) and a posture (`hover` / `holding`) — no
  * defId, no colour, no number — and the receiving side draws it on its own fan
  * of plain backs.
@@ -26,6 +27,8 @@ import { GameEngine, toClientState } from '../server/engine';
 import { LocalHost } from '../src/lib/localHost';
 import { GameHost, type Transport } from '../server/host';
 import { mockGame, skipDealAnimation } from './helpers/game-harness';
+
+const tableCss = readFileSync(path.resolve(__dirname, '../src/styles/table.css'), 'utf8');
 
 afterEach(cleanup);
 
@@ -119,17 +122,25 @@ describe('an opponent\u2019s hand on screen', () => {
     }
   });
 
-  it('rings the card they are pointing at without lifting it', () => {
-    // A lift and a grow across the table look like a play. Pointing shows as a
-    // ring and a forward stack, and nothing moves.
+  it('draws nothing at all when someone points at a card', () => {
+    // Pointing is silence, on your own hand and across the table: no ring, no
+    // lift, no seat flare, no sound. The old hover gesture did all four, which
+    // made a resting pointer look exactly like a play.
     const { container } = renderGame(withOpponent(6, { at: 2, kind: 'hover' }));
     const cards = backs(container);
-    expect(cards[2].className).toContain('is-hover');
-    expect(cards[2].style.getPropertyValue('--pointed')).toBe('1');
+    // Not even a class: a pointed card is drawn exactly like an idle one.
+    expect(cards[2].className).not.toMatch(/is-hover|is-holding|is-pointed/);
     expect(cards[2].style.getPropertyValue('--hold')).toBe('0');
-    expect(cards[3].style.getPropertyValue('--pointed')).toBe('0');
+    // ...and it does not come forward in the stack either.
+    expect(cards[2].style.zIndex).toBe('2');
+    for (const back of cards) {
+      expect(back.style.getPropertyValue('--hold')).toBe('0');
+      expect(back.className).not.toMatch(/is-hover|is-holding|is-pointed/);
+    }
     const seat = container.querySelector('.opponent') as HTMLElement;
     expect(seat.getAttribute('data-gesture')).toBe('hover');
+    // ...and the seat itself does not react to a hover.
+    expect(tableCss).not.toMatch(/data-gesture='hover'/);
   });
 
   it('raises and rings only the card they are holding up', () => {
@@ -179,7 +190,7 @@ describe('an opponent\u2019s hand on screen', () => {
 
   it('shows nothing while nobody is choosing', () => {
     const { container } = renderGame(withOpponent(6));
-    expect(container.querySelector('.card-back.is-hover, .card-back.is-holding')).toBeNull();
+    expect(container.querySelector('.card-back.is-holding')).toBeNull();
     expect((container.querySelector('.opponent') as HTMLElement).getAttribute('data-gesture')).toBeNull();
   });
 
@@ -303,11 +314,12 @@ describe('the gesture through a real host', () => {
 describe('bots are watchable', () => {
   const host = readFileSync(path.resolve(__dirname, '../server/host.ts'), 'utf8');
 
-  it('moves a bot\u2019s hand during its think pause, then commits', () => {
+  it('holds a card up during its think pause, without hovering', () => {
     const fn = host.slice(host.indexOf('private animateBotChoice'), host.indexOf('private clearBotGestures'));
-    // sweeps hover across the hand, then holds
-    expect(fn).toMatch(/kind: 'hover'/);
+    // A held card is the committed choice. The old left-to-right hover sweep
+    // is gone: nothing on the table animates just because a pointer moved.
     expect(fn).toMatch(/kind: 'holding'/);
+    expect(fn).not.toMatch(/kind: 'hover'/);
     // a bot's gesture is a gesture: position, never a card
     expect(fn).not.toMatch(/defId|cardUid/);
   });

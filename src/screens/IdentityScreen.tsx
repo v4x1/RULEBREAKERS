@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../lib/store';
-import { getMode } from '../lib/socket';
+import { currentHost, getMode } from '../lib/socket';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Field, Logo, Panel } from '../components/ui';
 import { AvatarPlaceholder, AvatarView, readAvatarFile } from '../components/Avatar';
@@ -28,6 +28,7 @@ export function IdentityScreen() {
   // On a static host there is no server to reach, so the game runs on this
   // device. Say so plainly instead of failing with a connection error.
   const localMode = getMode() === 'local';
+  const hostName = currentHost();
 
   async function onUpload(file: File | undefined) {
     setError(null);
@@ -141,7 +142,8 @@ export function IdentityScreen() {
               />
               {localMode && (
                 <p className="field-hint">
-                  Room codes only find rooms in <strong>other tabs of this browser</strong>.
+                  A friend&rsquo;s code will not work here — codes only find rooms in{' '}
+                  <strong>another tab of this site{hostName ? ` (${hostName})` : ''}</strong>.
                 </p>
               )}
             </Field>
@@ -149,12 +151,16 @@ export function IdentityScreen() {
 
           {localMode && (
             <div className="mode-note">
-              <strong>This device</strong> — no game server is running, so matches run
-              in the browser. Play against a friend in <em>another tab of this same
-              browser</em>; bots fill any empty seats. Same deck and same rules.
+              <strong>This device</strong> — no game server is configured, so matches run
+              inside this browser. You can play bots, or a second player in{' '}
+              <em>another tab of this site{hostName ? ` (${hostName})` : ''}</em>. Same deck,
+              same rules.
               <br />
-              <strong>A code will not work in a different browser, a phone, or on
-              another device</strong> — those need the game server deployed.
+              <strong>
+                A code from a friend on another device cannot be joined from here.
+              </strong>{' '}
+              Cross-device play needs the Node game server deployed and this site pointed
+              at it — the steps are in <code>DEPLOY-SERVER.md</code>.
             </div>
           )}
 

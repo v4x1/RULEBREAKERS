@@ -35,11 +35,34 @@ let socket: SocketLike | null = null;
 let mode: Mode = 'server';
 let modeDecided = false;
 
-function serverUrl(): string | undefined {
+/**
+ * The game server this build should talk to.
+ *
+ * Two ways to set it, in priority order:
+ *  1. `window.__RB_SERVER_URL` from `public/config.js` — a runtime switch, so a
+ *     deployed static site can be pointed at a new server without a rebuild.
+ *  2. `VITE_SERVER_URL` baked in at build time.
+ *
+ * Empty string means "no server configured" — not "the empty URL".
+ */
+export function serverUrl(): string | undefined {
   const override = (globalThis as { __RB_SERVER_URL?: string }).__RB_SERVER_URL;
-  if (override) return override;
+  if (override && override.trim()) return override.trim().replace(/\/+$/, '');
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;
-  return env?.VITE_SERVER_URL || undefined;
+  const built = env?.VITE_SERVER_URL;
+  return built && built.trim() ? built.trim().replace(/\/+$/, '') : undefined;
+}
+
+/**
+ * The host we are served from, e.g. `rulebreakers.pages.dev`.
+ *
+ * Error text names this, because "this same browser" is meaningless to a player
+ * who was sent a code by a friend in another country — they need to be told
+ * that the two of them are not on the same host, and what to do about it.
+ */
+export function currentHost(): string {
+  if (typeof location === 'undefined') return '';
+  return location.hostname;
 }
 
 /** True when the app is running as a static bundle with no game server. */
@@ -135,11 +158,53 @@ export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>>
       });
       return;
     }
-    const timer = setTimeout(() => resolve({ ok: false, error: 'TIMEOUT' }), 8000);
-    s.emit(event, payload, (res: Ack<unknown>) => {
-      clearTimeout(timer);
-      resolve(res ?? { ok: false, error: 'NO_RESPONSE' });
+    // A configured server that is not connected is a server problem, and the
+    // app must say so — but not instantly. `connected` is false for the first
+    // moments of every page load too, so refusing here immediately rejected
+    // valid rooms while the socket was still handshaking. Wait for the
+    // handshake, then send: only a socket that never comes up is "offline".
+    void waitForConnection(s, SERVER_CONNECT_WAIT_MS).then((live) => {
+      if (!live) {
+        resolve({ ok: false, error: 'SERVER_OFFLINE' });
+        return;
+      }
+      const timer = setTimeout(() => resolve({ ok: false, error: 'TIMEOUT' }), 8000);
+      s.emit(event, payload, (res: Ack<unknown>) => {
+        clearTimeout(timer);
+        resolve(res ?? { ok: false, error: 'NO_RESPONSE' });
+      });
     });
+  });
+}
+
+/** How long a page-load handshake may take before we call it unreachable. */
+const SERVER_CONNECT_WAIT_MS = 6000;
+
+/**
+ * Wait for the socket to come up, up to `ms`. Resolves true as soon as it is
+ * connected, false if it never gets there. Used to tell "the server is down"
+ * apart from "the handshake has not finished yet".
+ */
+function waitForConnection(s: SocketLike, ms: number): Promise<boolean> {
+  if (s.connected) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (live: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      s.off('connect', onConnect);
+      resolve(live);
+    };
+    const onConnect = () => finish(true);
+    const timer = setTimeout(() => finish(s.connected), ms);
+    // `off` is not guaranteed to fire for a transport that never emitted, so
+    // also poll: cheap, and it cannot miss a connection.
+    const poll = setInterval(() => {
+      if (s.connected) finish(true);
+    }, 100);
+    s.on('connect', onConnect);
   });
 }
 

@@ -8,6 +8,8 @@ vi.mock('../src/lib/socket', () => ({
   getSocket: () => ({ on: () => {}, off: () => {}, emit: () => {}, connected: false }),
   emitAck: async () => ({ ok: false, error: 'OFFLINE' }),
   getMode: () => 'server',
+  currentHost: () => 'test.local',
+  serverUrl: () => undefined,
 }));
 
 import { StoreProvider, useStore } from '../src/lib/store';

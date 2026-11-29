@@ -26,6 +26,7 @@ import { mockGame, skipDealAnimation } from './helpers/game-harness';
 const here = path.resolve(__dirname, '..');
 const cardsCss = readFileSync(path.join(here, 'src/styles/cards.css'), 'utf8');
 const tableCss = readFileSync(path.join(here, 'src/styles/table.css'), 'utf8');
+const gameScreen = readFileSync(path.join(here, 'src/screens/GameScreen.tsx'), 'utf8');
 const tokensCss = readFileSync(path.join(here, 'src/styles/tokens.css'), 'utf8');
 
 /** Every declaration block for a selector, in source order. */
@@ -111,20 +112,24 @@ describe('the fan in your hand', () => {
   });
 
   it('does nothing at all on hover', () => {
-    // "when any player hover over the cards a sound effect with the throwing
-    // card animation works — remove this". Hover used to lift and grow the
-    // card (and, before that, play the flip sample). A card under the pointer
-    // must not move or make a noise: that belongs to the play.
-    const hover = rulesFor(cardsCss, '.hand-card.playable:hover,\n.hand-card.playable:focus-visible');
-    expect(hover.length).toBe(1);
-    expect(hover[0]).not.toMatch(/transform/);
-    expect(hover[0]).not.toMatch(/scale\(/);
-    // The ring still answers the pointer — that is the affordance, not motion.
-    expect(hover[0]).toMatch(/z-index/);
+    // "the fucking animation with the sound still plays when me or someone
+    // hovers over their cards — remove it". There is now NO hover rule for a
+    // hand card: no transform, no ring, no stacking change, no sound.
+    expect(cardsCss).not.toMatch(/\.hand-card[^{]*:hover/);
     // Selecting is still a lift, so a chosen card is visibly out of the fan.
     const selected = rulesFor(cardsCss, '.hand-card.selected');
     expect(selected[0]).toMatch(/var\(--lift/);
     expect(selected[0]).toMatch(/z-index:\s*8\d/);
+    // Nor does the table: no hover lift on the pile, no hover ring on an
+    // opponent's cards, nothing on a card in the steal picker.
+    const stealHover = tableCss.slice(tableCss.indexOf('.steal-card:hover,'));
+    const stealBlock = stealHover.slice(stealHover.indexOf('{') + 1, stealHover.indexOf('}'));
+    expect(stealBlock).not.toMatch(/scale\(|translateY\(calc/);
+    expect(tableCss).not.toMatch(/\.opponent-hand \.card-back\.is-hover/);
+    expect(tableCss).not.toMatch(/\.draw-pile:hover[^{]*{[^}]*translateY/);
+    // And nothing reacts to the pointer at the source either.
+    expect(gameScreen).not.toMatch(/onMouseEnter/);
+    expect(gameScreen).not.toMatch(/onPointerEnter/);
   });
 
   it('animates the zoom instead of snapping to it', () => {

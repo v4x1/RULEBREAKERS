@@ -42,9 +42,14 @@ describe('error translation', () => {
   it('explains an impossible join instead of blaming the code', () => {
     const text = translateError('SOLO_TAB');
     // Must name the real constraint: same browser, other tab.
-    expect(text).toMatch(/another tab of this same browser/i);
-    expect(text).toMatch(/different browser|device/i);
+    expect(text).toMatch(/same browser/i);
+    expect(text).toMatch(/different device/i);
+    expect(text).toMatch(/game server/i);
     expect(text).not.toMatch(/double-check/i);
+    // A friend's code is the usual way to hit this. The old text told the
+    // player to open the lobby tab, which they were already looking at.
+    expect(text).not.toMatch(/open the lobby tab/i);
+    expect(text).toMatch(/game server/i);
   });
 
   it('never leaks an unknown raw token', () => {

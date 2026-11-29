@@ -292,8 +292,7 @@ export class GameHost {
     const hand = engine.player(actorId).hand;
     if (hand.length < 2) return;
 
-    const beats = Math.min(3, hand.length);
-    const step = Math.max(40, Math.floor(windowMs / (beats + 1)));
+    const step = Math.max(40, Math.floor(windowMs / 2));
     const arm = (key: string, at: number, fn: () => void) => {
       const t = setTimeout(() => {
         this.botGs.delete(key);
@@ -305,14 +304,10 @@ export class GameHost {
       this.botGs.set(key, t);
     };
 
-    for (let i = 0; i < beats; i++) {
-      // Deterministic sweep, left to right. A random walk looks like a fault.
-      const idx = Math.min(hand.length - 1, Math.floor((i * hand.length) / beats));
-      arm(`${room.code}:${actorId}:${i}`, step * (i + 1), () => {
-        room.engine?.setGesture(actorId, { at: idx, kind: 'hover' });
-      });
-    }
-    arm(`${room.code}:${actorId}:hold`, step * (beats + 1) - Math.min(120, step), () => {
+    // One beat only: the card it means to play. The old left-to-right sweep was
+    // a *hover* across the hand, and a hover drawing attention on the table is
+    // exactly what the table must not do — pointing at a card is silent.
+    arm(`${room.code}:${actorId}:hold`, step, () => {
       room.engine?.setGesture(actorId, { at: 0, kind: 'holding' });
     });
   }

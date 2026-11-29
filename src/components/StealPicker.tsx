@@ -27,7 +27,6 @@ interface StealPickerProps {
 }
 
 export function StealPicker({ targetName, count, reason, onPick, busy }: StealPickerProps) {
-  const [hovered, setHovered] = useState<number | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
 
   const choose = (i: number) => {
@@ -51,28 +50,21 @@ export function StealPicker({ targetName, count, reason, onPick, busy }: StealPi
           {Array.from({ length: Math.max(1, count) }).map((_, i) => {
             const mid = (count - 1) / 2;
             const off = mid === 0 ? 0 : (i - mid) / mid;
-            const isHovered = hovered === i;
             const isPicked = picked === i;
             const dimmed = picked !== null && !isPicked;
             return (
               <div
                 key={i}
-                className={`steal-card ${isHovered ? 'is-hover' : ''} ${isPicked ? 'is-picked' : ''} ${
-                  dimmed ? 'is-dim' : ''
-                }`}
+                className={`steal-card ${isPicked ? 'is-picked' : ''} ${dimmed ? 'is-dim' : ''}`}
                 style={{
                   ['--r' as string]: `${off * 4}deg`,
                   ['--lift' as string]: `${-(1 - off * off) * 8}px`,
-                  zIndex: isPicked ? 30 : isHovered ? 20 : i,
+                  zIndex: isPicked ? 30 : i,
                   marginLeft: i === 0 ? 0 : count > 8 ? -58 : -34,
                 }}
                 role="option"
                 aria-selected={isPicked}
                 tabIndex={0}
-                onMouseEnter={() => setHovered(i)}
-                onMouseLeave={() => setHovered((h) => (h === i ? null : h))}
-                onFocus={() => setHovered(i)}
-                onBlur={() => setHovered((h) => (h === i ? null : h))}
                 onClick={() => choose(i)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -91,7 +83,7 @@ export function StealPicker({ targetName, count, reason, onPick, busy }: StealPi
         <div className="steal-foot">
           <span className="steal-hint">
             {picked === null
-              ? 'Hover to look, click to take. It is a guess — the faces are hidden from everyone.'
+              ? 'Click to take. It is a guess — the faces are hidden from everyone.'
               : 'Taking it…'}
           </span>
           {picked === null && (
