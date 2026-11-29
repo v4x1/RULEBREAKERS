@@ -38,6 +38,8 @@ type Message =
   | { kind: 'ack'; reqId: string; result: unknown }
   | { kind: 'event'; event: string; payload: unknown; room: string | null; to: string | null }
   | { kind: 'claim'; tabId: string; at: number }
+  | { kind: 'room-query'; tabId: string; code: string; reqId: string }
+  | { kind: 'room-answer'; reqId: string; found: boolean }
   | { kind: 'snapshot-request'; tabId: string }
   | { kind: 'snapshot'; tabId: string; rooms: unknown[] };
 
@@ -82,6 +84,8 @@ export class PeerHost implements PeerSocketLike {
    */
   private mirror: unknown = undefined;
   private mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Pending reply to "does this room exist anywhere?". */
+  private roomAnswer: ((found: boolean) => void) | null = null;
 
   constructor(private deps: PeerDeps = {}) {
     this.tabId = deps.tabId ?? Math.random().toString(36).slice(2, 10);
@@ -236,6 +240,15 @@ export class PeerHost implements PeerSocketLike {
   private async sendIntent(event: string, payload: unknown, ack?: (r: unknown) => void) {
     let res = await this.rawIntent(event, payload);
     const failure = (res as { error?: string } | undefined)?.error;
+
+    // Joining needs a different question first. "Nobody answered" usually means
+    // the code is simply wrong, not that a host died — so ask whether any tab
+    // actually holds this room before saying either thing.
+    if (event === 'room:join' && (failure === 'LEADER_GONE' || failure === 'ROOM_NOT_FOUND')) {
+      const exists = await this.askIfRoomExists(String((payload as { code?: unknown })?.code ?? ''));
+      if (!exists) return ack?.({ ok: false, error: 'ROOM_NOT_FOUND' });
+    }
+
     if (failure === 'LEADER_GONE' || failure === 'ROOM_NOT_FOUND') {
       // The room's tab may have closed or reloaded. Try to take the game over
       // before telling the player the room is gone.
@@ -263,6 +276,28 @@ export class PeerHost implements PeerSocketLike {
         resolve(r);
       });
       this.bc.postMessage({ kind: 'intent', reqId, tabId: this.tabId, event, payload } satisfies Message);
+    });
+  }
+
+  /** Ask any live authority whether it holds this room. */
+  private askIfRoomExists(code: string): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      if (!this.bc) return resolve(false);
+      const reqId = `${this.tabId}:${Math.random().toString(36).slice(2, 8)}`;
+      const timer = setTimeout(() => {
+        this.roomAnswer = null;
+        resolve(false);
+      }, 600);
+      this.roomAnswer = (found) => {
+        clearTimeout(timer);
+        resolve(found);
+      };
+      this.bc.postMessage({
+        kind: 'room-query',
+        tabId: this.tabId,
+        code: code.toUpperCase().trim(),
+        reqId,
+      } satisfies Message);
     });
   }
 
@@ -300,6 +335,37 @@ export class PeerHost implements PeerSocketLike {
     if (!msg) return;
     switch (msg.kind) {
       case 'hello':
+        break;
+
+      case 'room-query': {
+        // A peer is asking whether this room still exists — which means it
+        // already failed to reach an authority. Answer from authority if we are
+        // it, otherwise from the mirror we hold for a host that is gone.
+        const mirrored = (this.mirror as { rooms?: { code: string }[] } | undefined)?.rooms?.some(
+          (r) => r.code === msg.code,
+        );
+        let found = false;
+        if (this.isLeader) {
+          const rooms = (this.deps.leaderLike?.exportState?.() ?? {}) as {
+            rooms?: { code: string }[];
+          };
+          found = Boolean(rooms.rooms?.some((r) => r.code === msg.code));
+        } else if (mirrored) {
+          found = true;
+          // We hold the room but nobody is serving it: take over now, so the
+          // asker's retry lands on a live authority instead of failing again.
+          this.becomeLeader(this.mirror);
+        }
+        if (found) {
+          this.bc?.postMessage({ kind: 'room-answer', reqId: msg.reqId, found } satisfies Message);
+        }
+        break;
+      }
+
+      case 'room-answer':
+        if (this.isLeader) break;
+        this.roomAnswer?.(msg.found);
+        this.roomAnswer = null;
         break;
 
       case 'claim':

@@ -376,16 +376,25 @@ const ERROR_MESSAGES: Record<string, string> = {
   NOT_IN_ROOM: 'You are not in that room anymore.',
   NOT_HOST: 'Only the host can do that.',
   // Local / cross-tab transport failures. These are codes, never copy.
-  LEADER_GONE: 'The tab that was hosting this game was closed. Ask for a new room code.',
+  // Phrased as a plain sentence: after a host tab closes OR reloads, the code
+  // no longer resolves, and "ask for a new code" is the actionable thing to say.
+  LEADER_GONE: 'That room is no longer available. Ask the host for a new code.',
   NO_LEADER: 'That game is no longer running. Create a new room.',
   NO_RESPONSE: 'The game did not respond. Try again.',
   SERVER_ERROR: 'Something went wrong on the game side. Try again.',
 };
 
-function translateError(code: string): string {
-  if (!code) return '';
-  // Never show a raw transport code to a player.
-  return ERROR_MESSAGES[code] ?? 'Something went wrong. Try again.';
+/** Error strings are either one of our codes, or already-readable prose. */
+function translateError(value: string): string {
+  if (!value) return '';
+  const mapped = ERROR_MESSAGES[value];
+  if (mapped) return mapped;
+  // NOT every error is a code. The engine and room rules return sentences
+  // ("Everyone must be ready", "Need at least 2 players"), and those are the
+  // most useful messages in the game — show them instead of a generic line.
+  if (/[a-z]\s/.test(value) || value.length > 24) return value;
+  // A bare token we do not know: do not leak internals.
+  return 'Something went wrong. Try again.';
 }
 
 function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sfx: boolean) {
