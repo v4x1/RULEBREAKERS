@@ -46,7 +46,8 @@ describe('match screen cascade', () => {
     const [wrap] = rulesFor('.table-wrap');
     // the painted table's box is gone; a forced aspect ratio letterboxes it
     expect(wrap).not.toMatch(/aspect-ratio/);
-    expect(wrap).toMatch(/grid-template-areas:\s*'opponents center effects'/);
+    // Seats ring the table, so the wrap is an open field, not a column grid.
+    expect(wrap).not.toMatch(/grid-template-areas/);
   });
 
   it('calls every hook before any early return', () => {
@@ -82,7 +83,7 @@ describe('match screen cascade', () => {
 
   it('never leaves a rule for an element the markup no longer has', () => {
     const markup = readFileSync(path.resolve(__dirname, '../src/screens/GameScreen.tsx'), 'utf8');
-    for (const cls of ['seat-fan', 'seats', 'area-A::after', 'area-B::before']) {
+    for (const cls of ['seat-fan', 'area-A::after', 'area-B::before']) {
       const base = cls.split('::')[0].split(' ')[0].replace('.', '');
       if (cls.includes('::')) continue; // pseudo-elements have no markup
       const used = new RegExp(`className="[^"]*\\b${base}\\b`).test(markup);

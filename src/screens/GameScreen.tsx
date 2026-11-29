@@ -39,22 +39,44 @@ export function GameScreen() {
   const dealing = !!game && game.phase !== 'ended' && dealtFor !== game.code;
 
   /**
+   * Opponents ring the table: your left-hand neighbour, then clockwise across
+   * the top, to your right. You sit at the bottom, outside the deck.
+   *
+   * A column down one side read as a list of players next to a card pile; the
+   * game is a table, so the seats have to surround the thing being played on.
+   */
+  const seats = useMemo(() => {
+    if (!game) return [];
+    const meIdx = game.players.findIndex((p) => p.id === game.youId);
+    const ordered = [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
+    const others = ordered.filter((p) => p.id !== game.youId);
+    const n = others.length;
+    return others.map((player, i) => {
+      // Sweep the top arc from your left-hand neighbour round to your right,
+      // never the bottom edge, which belongs to you and your hand.
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const angle = Math.PI * (1 - 0.06 - 0.88 * t);
+      return {
+        player,
+        // The first seat after you sits on your left, as turn order reads.
+        x: 50 + Math.cos(angle) * 38,
+        y: 42 - Math.sin(angle) * 30,
+      };
+    });
+  }, [game?.players, game?.youId]);
+
+  /**
    * Where each seat sits, as a fraction of the stage, used only to aim the
-   * dealt cards. Mirrors the real layout: opponents down the left, the local
-   * player along the bottom.
+   * dealt cards. Mirrors the ring: opponents around the top arc, you at the
+   * bottom.
    */
   const dealTargets = useMemo<DealTarget[]>(() => {
     if (!game) return [];
-    const others = game.players.filter((p) => p.id !== game.youId);
-    const out: DealTarget[] = others.map((p, i) => ({
-      x: 0.11,
-      y: others.length === 1 ? 0.5 : 0.18 + (0.62 * i) / Math.max(1, others.length - 1),
-      count: p.handCount,
-      me: false,
-    }));
-    out.push({ x: 0.5, y: 0.9, count: game.youHand.length, me: true });
+    const others = seats.map((s) => ({ x: s.x / 100, y: s.y / 100, count: s.player.handCount }));
+    const out: DealTarget[] = others.map((o) => ({ ...o, me: false }));
+    out.push({ x: 0.5, y: 0.92, count: game.youHand.length, me: true });
     return out;
-  }, [game]);
+  }, [game, seats]);
 
   // animate cards arriving on the discard pile
   useEffect(() => {
@@ -87,18 +109,6 @@ export function GameScreen() {
 
   const canPlay = game?.canPlay ?? {};
   const isMyTurn = !!game?.isYourTurn;
-
-  /**
-   * Opponents sit in a single column down the left of the table, in turn order
-   * starting after you. A horseshoe squeezed them into unreadable slivers; a
-   * column gives every hand enough room to be recognised at a glance.
-   */
-  const opponents = useMemo(() => {
-    if (!game) return [];
-    const meIdx = game.players.findIndex((p) => p.id === game.youId);
-    const ordered = [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
-    return ordered.filter((p) => p.id !== game.youId);
-  }, [game?.players, game?.youId]);
 
   /** Side cards already played this match, shown as a stack in the pillar. */
   const effectPiles = useMemo(() => {
@@ -224,10 +234,14 @@ export function GameScreen() {
       {/* ---------------- table ---------------- */}
       <div className="table-stage">
         <div className="table-wrap">
-          {/* opponents: one readable column down the left */}
-          <div className="opponents">
-            {opponents.map((player) => (
-              <div key={player.id} className={`opponent ${player.isTurn ? 'is-turn' : ''}`}>
+          {/* the ring: every other player, positioned around the table */}
+          <div className="seats-ring">
+            {seats.map(({ player, x, y }) => (
+              <div
+                key={player.id}
+                className={`opponent ${player.isTurn ? 'is-turn' : ''}`}
+                style={{ left: `${x}%`, top: `${y}%` }}
+              >
                 <div className="opponent-head">
                   <div className="seat-frame">
                     <AvatarView avatar={player.avatar} size={44} />
