@@ -52,6 +52,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: Build static client
+        # build:pages runs scripts/check-dist.mjs, which fails the deploy if the
+        # output is not a real build (the white-screen condition).
         run: npm run build:pages
         env:
           # Project sites live at /REPO/; a user site would need a different base.

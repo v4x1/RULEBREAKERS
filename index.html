@@ -80,7 +80,29 @@
         var root = document.getElementById('root');
         var done = false;
 
-        function show(title, detail) {
+        /**
+         * The most useful thing to say depends on what actually failed.
+         * Serving the raw repo is a deployment misconfiguration; a missing
+         * bundle under /assets/ is something else.
+         */
+        function diagnosis(failedSrc) {
+          var src = failedSrc || '';
+          if (/\/src\/main\.tsx|\/src\/main\.jsx/.test(src)) {
+            return (
+              'The site is serving the raw source tree instead of a build, so the ' +
+              'browser received uncompiled TypeScript. On Cloudflare Pages, set the ' +
+              'build command to "npm run build:pages" and the output directory to ' +
+              '"dist". On GitHub Pages, set Settings \u2192 Pages \u2192 Source to ' +
+              '"GitHub Actions".'
+            );
+          }
+          return (
+            'The app bundle could not be fetched. Check the build output directory ' +
+            'and that the deploy published the built files.'
+          );
+        }
+
+        function show(title, detail, advice) {
           if (done) return;
           if (root && root.childElementCount > 0) return; // the app mounted fine
           done = true;
@@ -95,9 +117,7 @@
           var code = document.createElement('code');
           code.textContent = detail || 'unknown error';
           var small = document.createElement('small');
-          small.textContent =
-            'If you are the site owner: GitHub Pages is serving the raw source ' +
-            'instead of a build. Set Settings → Pages → Source to "GitHub Actions".';
+          small.textContent = 'If you are the site owner: ' + (advice || diagnosis());
           card.appendChild(h1);
           card.appendChild(p);
           card.appendChild(code);
@@ -110,7 +130,11 @@
           var t = e && e.target;
           // A failed <script> load fires an error event on the element itself.
           if (t && t.tagName === 'SCRIPT') {
-            show('Could not load the game', 'Failed to fetch ' + (t.src || 'the app bundle'));
+            show(
+              'Could not load the game',
+              'Failed to fetch ' + (t.src || 'the app bundle'),
+              diagnosis(t.src),
+            );
           }
         }, true);
 

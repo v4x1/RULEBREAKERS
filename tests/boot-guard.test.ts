@@ -47,7 +47,27 @@ describe('index.html boot guard', () => {
     const fallback = document.querySelector('.boot-fallback');
     expect(fallback).toBeTruthy();
     expect(fallback?.textContent).toContain('Could not load the game');
-    expect(fallback?.textContent).toContain('GitHub Actions');
+  });
+
+  it('names raw-source serving when /src/main.tsx is fetched', () => {
+    // The exact failure seen on rulebreakers.pages.dev: the host published the
+    // repository root, so the browser asked for the uncompiled entry point.
+    runGuard();
+    fireBundleError('https://rulebreakers.pages.dev/src/main.tsx');
+    const text = document.querySelector('.boot-fallback')?.textContent ?? '';
+    expect(text).toContain('raw source');
+    expect(text).toContain('Cloudflare Pages');
+    expect(text).toContain('dist');
+    // Advice must mention where the project actually deploys.
+    expect(text).toContain('npm run build:pages');
+  });
+
+  it('does not blame the wrong host for an ordinary missing bundle', () => {
+    runGuard();
+    fireBundleError('/assets/index-abc.js');
+    const text = document.querySelector('.boot-fallback')?.textContent ?? '';
+    expect(text).toContain('bundle could not be fetched');
+    expect(text).not.toContain('raw source');
   });
 
   it('explains itself when nothing mounts', () => {

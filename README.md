@@ -39,8 +39,18 @@ the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 
 ### Cloudflare Pages
 
-`wrangler.toml` is set up for Cloudflare Pages: build with `npm run build:pages`
-and publish `dist`. `public/_redirects` gives the SPA fallback and
+`wrangler.toml` is set up for Cloudflare Pages. The dashboard settings must be:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build:pages` |
+| Build output directory | `dist` |
+
+Publishing the repository root instead of `dist` serves the raw source tree, so
+the browser requests `/src/main.tsx` and cannot run it — a blank page. The
+`index.html` boot guard names that failure when it happens, and
+`scripts/check-dist.mjs` (run by `build:pages`) fails the deploy instead of
+shipping it. `public/_redirects` gives the SPA fallback and
 `public/_headers` caches hashed assets immutably, so a Cloudflare deploy needs no
 extra configuration. Set `VITE_LOCAL_MODE=1` for browser-hosted play, or
 `VITE_SERVER_URL` to use a real game server.
