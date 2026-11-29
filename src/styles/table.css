@@ -444,28 +444,32 @@
   pointer-events: auto;
 }
 
+/* One hand, held: the cards overlap each other and nothing else. An
+   auto-scrolling rail clips on both axes, which beheaded a card the moment it
+   was lifted, so the rail never scrolls — the overlap keeps any hand on screen.
+   The overlap is a variable so a full hand can pack itself tighter. */
 .hand-rail {
+  --hand-shift: -16px;
   display: flex;
   justify-content: center;
   align-items: flex-end;
   max-width: 100%;
   padding: 0 6px;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 .hand-rail .hand-card {
-  margin-left: -14px;
-  transform: rotate(var(--rot, 0deg));
+  margin-left: var(--hand-shift);
+  transform: translateY(var(--lift, 0px)) rotate(var(--rot, 0deg));
+  transform-origin: 50% 94%;
 }
 .hand-rail .hand-card:first-child {
   margin-left: 0;
 }
 .hand-rail.tight .hand-card {
-  margin-left: -34px;
+  --hand-shift: -38px;
 }
 .hand-rail.tighter .hand-card {
-  margin-left: -46px;
+  --hand-shift: -52px;
 }
 
 .hand-empty {
@@ -1026,12 +1030,12 @@
     padding-bottom: 4px;
   }
   .my-hand {
-    min-height: 122px;
-    padding-top: 12px;
+    min-height: 164px;
+    padding-top: 32px;
   }
   .game-screen .card {
-    --card-w: 80px;
-    --card-h: 116px;
+    --card-w: 92px;
+    --card-h: 134px;
   }
   .game-screen .card.large {
     --w: 100px;
@@ -1051,10 +1055,10 @@
 
 /* denser hands for large hands */
 .hand-rail.dense .hand-card {
-  margin-left: -52px;
+  --hand-shift: -58px;
 }
 .hand-rail.densest .hand-card {
-  margin-left: -60px;
+  --hand-shift: -68px;
 }
 .hand-rail.dense .hand-card .card-name,
 .hand-rail.densest .hand-card .card-name {
@@ -1475,26 +1479,23 @@
   justify-content: center;
   align-items: flex-end;
   min-width: 0;
-  min-height: 146px;
-  padding-top: 16px;
-}
-.hand-rail {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  max-width: 100%;
-  padding: 0 6px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  /* room above the hand for the arch peak and for a lifted card */
+  min-height: 182px;
+  padding-top: 40px;
 }
 
-/* the break rail: curses, rewards and chaos, never in the main fan */
+/* the break rail: curses, rewards and chaos, never in the main fan.
+   It scrolls on its own once a hand has more breaks than fit: they are rare
+   enough that a hidden one is worse than a scrollbar, and the cards in it are
+   now full size. */
 .side-pillar {
   align-self: end;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 6px 7px 7px;
+  max-width: min(46vw, 470px);
+  flex: 0 1 auto;
   border-radius: 16px;
   border: 3px dashed rgba(217, 197, 255, 0.38);
   background: rgba(20, 9, 34, 0.62);
@@ -1520,10 +1521,9 @@
 }
 .side-rail {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
+  gap: 10px;
+  /* the same clipping trap as the hand rail: a lifted card must not be cut */
+  overflow: visible;
 }
 .side-card {
   position: relative;
@@ -1531,10 +1531,12 @@
   padding: 0;
   background: none;
   border: 0;
-  cursor: not-allowed;
+  cursor: pointer;
   filter: saturate(0.55) brightness(0.78);
   transform: rotate(-4deg);
   transition: transform 0.22s var(--ease-bounce), filter 0.2s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .side-card:nth-child(even) {
   transform: rotate(4deg);
@@ -1543,8 +1545,13 @@
   cursor: pointer;
   filter: none;
 }
+/* picked up: rise and grow, same language as a card in your hand */
+.side-card:hover {
+  transform: rotate(0deg) translateY(-10px) scale(1.12);
+  z-index: 5;
+}
 .side-card.playable:hover {
-  transform: rotate(0deg) translateY(-8px) scale(1.05);
+  filter: brightness(1.06) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
 }
 .side-card.selected .side-card-inner {
   outline: 3px solid var(--lime);
@@ -1571,16 +1578,123 @@
   color: rgba(217, 197, 255, 0.6);
 }
 
+/* ------------------------------------------------- the held-up break card */
+/* Curses, rewards and chaos come to the middle of the screen before they are
+   played: a small card in the corner of the HUD was too easy to fire by
+   accident, and too small to read the rule you were about to unleash. */
+.break-confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(40, 18, 66, 0.72),
+    rgba(9, 4, 16, 0.9) 72%
+  );
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+}
+.break-confirm {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px 22px;
+  max-width: min(680px, 94vw);
+  border-radius: 24px;
+  border: 4px solid var(--ink);
+  background: linear-gradient(180deg, #4a2b72, #24113a);
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.45),
+    0 28px 48px rgba(0, 0, 0, 0.55),
+    inset 0 3px 0 rgba(255, 255, 255, 0.28);
+  cursor: default;
+}
+/* the card arrives lifted off the table, lit from above */
+.break-card-wrap {
+  flex: 0 0 auto;
+  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.6));
+  transform: translateY(-6px) rotate(-3deg);
+}
+.break-card-wrap.is-chaos {
+  transform: translateY(-6px) rotate(3deg);
+  filter: drop-shadow(0 18px 26px rgba(213, 92, 165, 0.5));
+}
+.break-confirm-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.break-kind {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 2px solid rgba(0, 0, 0, 0.5);
+}
+.break-kind.curse {
+  background: linear-gradient(180deg, #ff9ac0, #d94f8a);
+  color: #2b0716;
+}
+.break-kind.reward {
+  background: linear-gradient(180deg, #e4ffb0, #9ed13f);
+  color: #223c06;
+}
+.break-kind.chaos {
+  background: linear-gradient(180deg, #d8a6ff, #8b5cf6);
+  color: #1c0730;
+}
+.break-name {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.1;
+  color: var(--cream);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.break-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 330px;
+  color: rgba(255, 247, 232, 0.92);
+}
+.break-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.break-hint {
+  margin: 0;
+  font-size: 11px;
+  color: #ffb3c7;
+}
+
 /* ----------------------------------------------------------- small screens */
 @media (max-width: 1040px) {
   .opponent {
     width: 132px;
   }
+  .break-confirm {
+    flex-direction: column;
+    gap: 14px;
+    max-height: 92vh;
+    overflow-y: auto;
+    text-align: center;
+  }
+  .break-confirm-body {
+    align-items: center;
+  }
   .area-B {
     width: 160px;
   }
+  /* the row is a centred flex line, so it shrinks rather than re-templating */
   .hand-row {
-    grid-template-columns: minmax(0, 1fr) 150px;
+    gap: 8px;
   }
   .card.fan {
     --w: 66px;
@@ -1592,11 +1706,15 @@
 }
 @media (max-height: 760px) {
   .my-hand {
-    min-height: 118px;
-    padding-top: 8px;
+    min-height: 150px;
+    padding-top: 28px;
   }
   .opponent-hand {
     height: 52px;
+  }
+  .game-screen {
+    --card-w: 92px;
+    --card-h: 134px;
   }
 }
 

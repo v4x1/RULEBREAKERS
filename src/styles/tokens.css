@@ -50,18 +50,20 @@
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --card-w: 92px;
-  --card-h: 134px;
+  /* the hand is the thing you look at most: big enough to read the art and the
+     number without leaning in */
+  --card-w: 104px;
+  --card-h: 152px;
 }
 
 /* Interface scale — controlled by Settings → Interface scale */
 body.ui-compact {
-  --card-w: 78px;
-  --card-h: 114px;
+  --card-w: 88px;
+  --card-h: 128px;
 }
 body.ui-large {
-  --card-w: 106px;
-  --card-h: 154px;
+  --card-w: 120px;
+  --card-h: 175px;
 }
 body.ui-compact .game-screen .card.large {
   --w: 92px;
