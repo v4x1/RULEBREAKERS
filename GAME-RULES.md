@@ -130,6 +130,12 @@ auto-activate.
 
 ## Interface decisions
 
+- **A card is one printed image.** The art in `cards/` is composited by
+  `scripts/build-card-art.mjs` into a single finished face per card — body, glyph, name, number,
+  rule text and the CURSE / REWARD / CHAOS label all baked in. Nothing is drawn over a card in the
+  browser any more, so a card reads the same at 16px as at full size and no label can slide off its
+  painted rail. Rule text is measured against the panel it sits on and shrinks until it fits; a rule
+  that cannot fit fails the build instead of spilling over the edge.
 - No "last card" button, as requested.
 - **Opponents' hands are drawn in full.** Every card in their hand is on screen, held in
   the same small arch as your own fan — no "+N" counter standing in for the rest. The

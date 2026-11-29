@@ -10,5 +10,6 @@ coverage
 .env.*
 !.env.example
 
-# raw generated art (only the processed assets in public/card-art ship)
-card-art-src/
+# Card art: `cards/` is the supplied source artwork and IS committed — it is the
+# canonical deck. `scripts/build-card-art.mjs` bakes it into
+# src/assets/card-art/*.webp, and only that output is imported by the app.

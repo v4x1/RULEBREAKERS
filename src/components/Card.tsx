@@ -1,18 +1,9 @@
 import { memo } from 'react';
 import type { Card as CardT } from '../../shared/types';
-import {
-  ACTION_GLYPH,
-  RULE_DEFS,
-  getCardDef,
-  tryGetCardDef,
-} from '../../shared/catalogue';
-import { Glyph } from './Glyph';
-import { artFor } from './cardArt';
+import { RULE_DEFS, getCardDef, tryGetCardDef } from '../../shared/catalogue';
+import { CARD_BACK_ART, artFor } from './cardArt';
 
 export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge' | 'fan';
-
-/** Colours that have a generated illustrated plate in /card-art. */
-const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);
 
 interface CardProps {
   card: CardT;
@@ -35,7 +26,9 @@ export const CardView = memo(function CardView({
   card,
   size = 'normal',
   className = '',
-  showText = false,
+  // Kept in the signature: the text now lives in the artwork, and callers still
+  // pass it for the large table / prompt views.
+  showText: _showText = false,
   faceDown = false,
   style,
   onClick,
@@ -61,18 +54,8 @@ export const CardView = memo(function CardView({
   const kind = ruleDef?.kind;
   const cls = colorClass(def.color, def.category, kind);
 
-  // The illustrated face carries the name and the rule text, so the drawn
-  // internals are only a fallback for a card whose art is missing.
+  // The finished face: body, glyph, name, number and rule text in one image.
   const art = artFor(card.defId);
-
-  const cornerLabel =
-    def.category === 'number'
-      ? String(def.number)
-      : def.category === 'action'
-        ? ACTION_GLYPH[def.action!] === 'draw2'
-          ? '+2'
-          : ''
-        : '';
 
   return (
     <div
@@ -81,80 +64,28 @@ export const CardView = memo(function CardView({
       onClick={onClick}
       title={title ?? `${def.name}${def.text ? ` — ${def.text}` : ''}`}
       data-category={def.category}
-      data-plate={art ? undefined : PLATES.has(def.color ?? '') ? def.color : undefined}
     >
       {art && <img className="card-art" src={art} alt="" aria-hidden="true" draggable={false} />}
+      {/*
+        The CURSE / REWARD / CHAOS label is printed into the artwork. It stays
+        here, hidden, as the card's accessible name and as the hook the layout
+        uses to tell a break card from a play card — but nothing is drawn on top
+        of the painted chip.
+      */}
       {def.category === 'rule' && (
-        <div className="kind-ribbon">{kind === 'reward' ? 'REWARD' : 'CURSE'}</div>
+        <div className="kind-ribbon sr-only">{kind === 'reward' ? 'REWARD' : 'CURSE'}</div>
       )}
-      {def.category === 'chaos' && <div className="kind-ribbon">CHAOS</div>}
-      <div className="card-inner" style={def.category === 'rule' || def.category === 'chaos' ? { paddingTop: 16 } : undefined}>
-        {def.category === 'number' && (
-          <>
-            <span className="corner tl">{cornerLabel}</span>
-            <span className="big-number">{def.number}</span>
-            <span className="corner br">{cornerLabel}</span>
-          </>
-        )}
-        {def.category === 'action' && (
-          <>
-            <span className="corner tl">{cornerLabel}</span>
-            <Glyph name={ACTION_GLYPH[def.action!]} />
-            <span className="card-name">{def.name}</span>
-          </>
-        )}
-        {def.category === 'rule' && ruleDef && (
-          <>
-            <Glyph name={ruleDef.icon} />
-            <span className="rule-title">{ruleDef.name}</span>
-            {showText && <span className="tiny-text">{ruleDef.text}</span>}
-            <span className="corner br" style={{ fontSize: 10 }}>
-              {kind === 'reward' ? '✿' : '✦'}
-            </span>
-          </>
-        )}
-        {def.category === 'chaos' && (
-          <>
-            <Glyph name={
-              {
-                'rule-apocalypse': 'apocalypse',
-                'total-exchange': 'exchange',
-                'mass-draw': 'massdraw',
-                'random-fate': 'fate',
-                'curse-storm': 'storm',
-                'clean-slate': 'slate',
-                'hand-trim': 'trim',
-                'boon-theft': 'boon',
-                'curse-reversal': 'reversal',
-                'reality-break': 'reality',
-              }[def.chaosId!]
-            } />
-            <span className="card-name">{def.name}</span>
-            {showText && <span className="tiny-text">{def.text}</span>}
-          </>
-        )}
-        {def.shadow && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: 3,
-              left: 0,
-              right: 0,
-              textAlign: 'center',
-              fontSize: 6.5,
-              letterSpacing: '0.18em',
-              color: '#c9a6ff',
-              fontWeight: 700,
-            }}
-          >
-            SHADOW
-          </div>
-        )}
-      </div>
+      {def.category === 'chaos' && <div className="kind-ribbon sr-only">CHAOS</div>}
+      {/*
+        Every card has a finished face — the glyph, name, number and text are
+        baked into the image by `scripts/build-card-art.mjs`. There is no drawn
+        fallback any more: a second set of DOM text over painted text is what
+        used to double up and slide off the rails at small sizes. A card with a
+        missing face now fails the art test instead of rendering a blank.
+      */}
       {(def.category === 'number' || def.category === 'action') && def.color && (
-        <span className={`color-pip ${def.color}`} title={def.color} />
+        <span className={`color-pip sr-only ${def.color}`} title={def.color} />
       )}
-      {def.category === 'action' && <span className="card-stamp">ACTION</span>}
       {card.tint && card.tint !== def.color && (
         <div
           style={{
@@ -180,38 +111,22 @@ export function CardByDefId({ defId, ...rest }: { defId: string } & Omit<CardPro
   return <CardView card={{ uid: `preview-${defId}`, defId: def.id }} {...rest} />;
 }
 
-/** Woven emblem printed on the back of every card. */
-function CardBackArt() {
+/**
+ * The back of every face-down card.
+ *
+ * It used to be an SVG emblem drawn in the browser — a compromise from when
+ * there was no back artwork. The supplied sheet has one, so the back is now the
+ * same kind of image as the faces: painted once, identical at every size.
+ */
+function CardBackArt({ className = '' }: { className?: string }) {
   return (
-    <svg className="back-art" viewBox="0 0 100 146" aria-hidden="true">
-      <defs>
-        <linearGradient id="backGold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#fff0b8" />
-          <stop offset="50%" stopColor="#ffc93c" />
-          <stop offset="100%" stopColor="#c4890c" />
-        </linearGradient>
-      </defs>
-      <g fill="none" stroke="#d9c5ff" strokeWidth="2" opacity="0.4">
-        <ellipse cx="50" cy="73" rx="32" ry="46" strokeDasharray="3 7" />
-        <circle cx="50" cy="73" r="21" strokeDasharray="2 6" opacity="0.7" />
-      </g>
-      <path
-        d="M50 44l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z"
-        fill="url(#backGold)"
-        stroke="#1b0b2b"
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-      <path d="M46 66l4-1 3 3-3 4-4-1z" fill="#3a1a5c" opacity="0.7" />
-      <g fill="#c7f36b" opacity="0.85">
-        <circle cx="22" cy="34" r="2.2" />
-        <circle cx="78" cy="106" r="2" />
-        <path d="M78 34l1.6 3.6 3.8.5-2.8 2.6.8 3.8-3.4-2-3.4 2 .8-3.8-2.8-2.6 3.8-.5z" />
-      </g>
-      <text x="50" y="120" textAnchor="middle" fill="#eadcff" fontSize="8.5" fontWeight="700" letterSpacing="2.2" opacity="0.8">
-        RULEBREAKERS
-      </text>
-    </svg>
+    <img
+      className={`card-art card-back-art ${className}`}
+      src={CARD_BACK_ART}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }
 

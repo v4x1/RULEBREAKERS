@@ -396,32 +396,7 @@
 /* ------------------------------------------------------------------ */
 /* Extra card art detail                                             */
 /* ------------------------------------------------------------------ */
-.card-back {
-  background:
-    radial-gradient(70% 60% at 50% 34%, rgba(196, 150, 255, 0.35), transparent 62%),
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.055) 0 5px, transparent 5px 10px),
-    linear-gradient(160deg, #6b45ad 0%, #452a75 42%, #24103c 100%);
-}
-.card-back .back-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.card-back .back-art text {
-  opacity: 0.55;
-}
-.card.tiny .back-art text,
-.card.small .back-art text {
-  display: none;
-}
-.card.card-back::before {
-  /* keep the sheen but weaker so the emblem reads */
-  opacity: 0.45;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.05) 30%, transparent 52%);
-}
-
+/* the old drawn-emblem back is gone; the painted back has its own sheen */
 /* a small stamped label on action cards */
 .card-stamp {
   position: absolute;
@@ -497,91 +472,22 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* ILLUSTRATED PLATES                                                  */
-/* Every number/action card is painted with generated card art; the    */
-/* number or emblem sits on top. Low sizes fall back to the flat       */
-/* gradient so tiny cards in the seat fans stay legible.               */
-/* ------------------------------------------------------------------ */
-.card[data-plate] {
-  background-image: url('../assets/card-art/plate-red.png');
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+/* The painted back. It is one image, like the faces, so it needs the same
+   treatment: the card is just a rounded window onto finished artwork. */
+.card.card-back {
+  border: 0;
+  background: none;
+  border-radius: 17px;
+  box-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.4),
+    0 9px 18px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
 }
-.card[data-plate='red'] {
-  background-image: url('../assets/card-art/plate-red.png');
-}
-.card[data-plate='blue'] {
-  background-image: url('../assets/card-art/plate-blue.png');
-}
-.card[data-plate='green'] {
-  background-image: url('../assets/card-art/plate-green.png');
-}
-.card[data-plate='yellow'] {
-  background-image: url('../assets/card-art/plate-yellow.png');
-}
-.card[data-plate='black'] {
-  background-image: url('../assets/card-art/plate-black.png');
-}
-/* the plate already carries its own bevel and border — soften ours */
-.card[data-plate] {
-  border-color: #150a22;
-  padding: 0;
-}
-.card[data-plate]::before {
-  background: linear-gradient(178deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 42%);
-  opacity: 0.7;
-}
-.card[data-plate]::after {
-  border-color: rgba(255, 255, 255, 0.12);
-}
-/* big number / emblem sit in the plate's inner frame */
-.card[data-plate] .card-inner {
-  padding: 13% 11% 12%;
-}
-.card[data-plate] .big-number {
-  font-size: calc(var(--h) * 0.42);
-  color: #fdf8ec;
-  text-shadow:
-    -2px 3px 0 #16203a,
-    2px 3px 0 #16203a,
-    0 7px 0 rgba(10, 14, 30, 0.55),
-    0 12px 18px rgba(0, 0, 0, 0.5);
-}
-.card[data-plate] .corner {
-  color: #fdf8ec;
-  text-shadow:
-    -1.5px 1.5px 0 #16203a,
-    1.5px 1.5px 0 #16203a;
-}
-.card[data-plate] .glyph {
-  color: #fdf8ec;
-  filter: drop-shadow(0 3px 0 rgba(14, 20, 40, 0.65));
-}
-.card[data-plate] .card-name {
-  color: #fdf8ec;
-  text-shadow: 0 2px 0 rgba(14, 20, 40, 0.7);
-}
-/* tier: tiny / small cards keep the flat look for legibility */
-.card[data-plate].tiny,
-.card[data-plate].small {
-  background-image: none;
-}
-.card[data-plate].tiny .card-inner,
-.card[data-plate].small .card-inner {
-  padding: 7px 6px 9px;
+.card.card-back::before,
+.card.card-back::after {
+  content: none;
 }
 
-/* generated card back */
-.card.card-back {
-  background-image: url('../assets/card-art/back.png');
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  border-color: #1a0b2a;
-}
-.card.card-back .back-art {
-  display: none;
-}
-/* rule + chaos cards keep their own art, but gain the crack vignette */
 
 /* ------------------------------------------------------------------ */
 /* ILLUSTRATED FACES                                                   */
@@ -612,13 +518,43 @@
   pointer-events: none;
   user-select: none;
 }
-/* The art does not scale down gracefully: hide the drawn fallback internals. */
-.card:has(.card-art) .card-inner,
-.card:has(.card-art) .kind-ribbon,
+/*
+ * Nothing is drawn on top of a face any more: the name, the number, the rule
+ * text and the CURSE / REWARD / CHAOS label are all printed into the artwork by
+ * `scripts/build-card-art.mjs`. Stacking a second DOM label over a painted one
+ * was what produced doubled titles and labels sliding off their rails.
+ *
+ * `.kind-ribbon` stays in the markup as the accessibility label for break
+ * cards (it is read out and used by the layout tests), just visually hidden.
+ */
+.card:has(.card-art) .card-inner {
+  display: none;
+}
+.card:has(.card-art) .kind-ribbon {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .card:has(.card-art) .color-pip,
 .card:has(.card-art) .card-stamp {
   display: none;
 }
+/* A break card's kind is painted into its face; the DOM label is for screen
+   readers and for tests, so it is taken out of the layout entirely. */
+.card:has(.card-art) .kind-ribbon.sr-only,
+.card:has(.card-art) .color-pip.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Playability must stay legible over a colourful face.
    The green ring is a spread box-shadow on the CARD FACE, never on the wrapper.
    A spread shadow grows with the element's corner radius, so it traces the
