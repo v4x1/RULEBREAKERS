@@ -110,18 +110,18 @@ describe('the fan in your hand', () => {
     expect(rot[2]).toBe(0);
   });
 
-  it('keeps the arch and the hover lift as one transform', () => {
-    // The hover used to replace the transform outright, which flattened the
-    // fan on the way up. It now adds to --lift and eases the card forward.
+  it('does nothing at all on hover', () => {
+    // "when any player hover over the cards a sound effect with the throwing
+    // card animation works — remove this". Hover used to lift and grow the
+    // card (and, before that, play the flip sample). A card under the pointer
+    // must not move or make a noise: that belongs to the play.
     const hover = rulesFor(cardsCss, '.hand-card.playable:hover,\n.hand-card.playable:focus-visible');
     expect(hover.length).toBe(1);
-    expect(hover[0]).toMatch(/var\(--lift/);
-    // A nudge, not a pick-up: the card must not look like it is being played.
-    const scale = Number(hover[0].match(/scale\(([\d.]+)\)/)?.[1]);
-    expect(scale).toBeGreaterThan(1);
-    expect(scale).toBeLessThanOrEqual(1.1);
-    // and it must beat the arch peak's stacking order
-    expect(hover[0]).toMatch(/z-index:\s*[6-9]\d/);
+    expect(hover[0]).not.toMatch(/transform/);
+    expect(hover[0]).not.toMatch(/scale\(/);
+    // The ring still answers the pointer — that is the affordance, not motion.
+    expect(hover[0]).toMatch(/z-index/);
+    // Selecting is still a lift, so a chosen card is visibly out of the fan.
     const selected = rulesFor(cardsCss, '.hand-card.selected');
     expect(selected[0]).toMatch(/var\(--lift/);
     expect(selected[0]).toMatch(/z-index:\s*8\d/);

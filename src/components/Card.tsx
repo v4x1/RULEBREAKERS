@@ -136,6 +136,8 @@ export function CardBack({
   label,
   className = '',
   style,
+  title,
+  children,
 }: {
   size?: CardSize;
   count?: number;
@@ -143,10 +145,22 @@ export function CardBack({
   /** State hooks (an opponent's hovered or held card) and the fan geometry. */
   className?: string;
   style?: React.CSSProperties;
+  title?: string;
+  /**
+   * The card's face, for a hand that is open. Laid over the back and turned
+   * away until the slot is flipped — the back and the face are one card, not
+   * two, so a reveal never moves anything.
+   */
+  children?: React.ReactNode;
 }) {
   return (
-    <div className={`card card-back ${size === 'normal' ? '' : size} ${className}`} style={style}>
-      <CardBackArt />
+    <div
+      className={`card card-back ${size === 'normal' ? '' : size} ${className}`}
+      style={style}
+      title={title}
+    >
+      <CardBackArt className="reveal-back" />
+      {children}
       {count !== undefined && (
         <span
           style={{

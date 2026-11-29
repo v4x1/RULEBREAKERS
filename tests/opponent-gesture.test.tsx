@@ -119,22 +119,62 @@ describe('an opponent\u2019s hand on screen', () => {
     }
   });
 
-  it('lifts the card they are hovering, and marks it on the seat', () => {
+  it('rings the card they are pointing at without lifting it', () => {
+    // A lift and a grow across the table look like a play. Pointing shows as a
+    // ring and a forward stack, and nothing moves.
     const { container } = renderGame(withOpponent(6, { at: 2, kind: 'hover' }));
     const cards = backs(container);
     expect(cards[2].className).toContain('is-hover');
     expect(cards[2].style.getPropertyValue('--pointed')).toBe('1');
+    expect(cards[2].style.getPropertyValue('--hold')).toBe('0');
     expect(cards[3].style.getPropertyValue('--pointed')).toBe('0');
     const seat = container.querySelector('.opponent') as HTMLElement;
     expect(seat.getAttribute('data-gesture')).toBe('hover');
   });
 
-  it('raises and rings the card they are holding up', () => {
+  it('raises and rings only the card they are holding up', () => {
     const { container } = renderGame(withOpponent(6, { at: 4, kind: 'holding' }));
     const cards = backs(container);
     expect(cards[4].className).toContain('is-holding');
+    // Holding is the committed move, so this one does rise.
+    expect(cards[4].style.getPropertyValue('--hold')).toBe('1');
+    expect(cards[3].style.getPropertyValue('--hold')).toBe('0');
     // The held card sits on top of the fan, not buried behind the next one.
     expect(Number(cards[4].style.zIndex)).toBeGreaterThan(Number(cards[5].style.zIndex));
+  });
+
+  it('flips the cards that are already on the table for Open Book', () => {
+    // "I want his main cards to be flipped. Like I can see them from there. No
+    // need for an effect under his cards." The hand was drawn in full and then
+    // a second strip of tiny faces was drawn underneath it, so the hand you
+    // were looking at was still face down.
+    const base = withOpponent(5);
+    const target = base.players.find((p) => p.id === 'op')!;
+    const revealed = ['n:red:7', 'a:blue:skip', 'n:green:0'].map((defId, i) => ({
+      uid: `rv${i}`,
+      defId,
+    }));
+    const game = {
+      ...base,
+      players: base.players.map((p) => (p.id === 'op' ? { ...p, revealed } : p)),
+    } as never;
+    const { container } = renderGame(game);
+
+    // No second row: the hand itself is what opens.
+    expect(container.querySelector('.revealed-row')).toBeNull();
+    // (my own hand is in the HUD, so scope to the seat's fan)
+    // `.reveal-face` is a `.card.card-back` too, so count the slots rather
+    // than every card in the fan.
+    const slots = [
+      ...container.querySelectorAll('.seats-ring .opponent-hand .reveal-slot'),
+    ] as HTMLElement[];
+    expect(slots.length).toBe(5);
+    // The first three are open, and each carries the face inside the card.
+    expect(slots[0].className).toContain('is-open');
+    expect(slots[2].className).toContain('is-open');
+    expect(slots[3].className).not.toContain('is-open');
+    expect(slots[0].querySelectorAll('.reveal-face').length).toBe(1);
+    expect(slots[3].querySelector('.reveal-face')).toBeNull();
   });
 
   it('shows nothing while nobody is choosing', () => {

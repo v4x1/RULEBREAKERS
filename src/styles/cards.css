@@ -295,10 +295,9 @@
 .hand-card {
   cursor: pointer;
   position: relative;
-  /* The zoom is an animation, not a jump: the card eases up and out over a
-     fifth of a second, with a soft overshoot so it reads as being picked up.
-     The inline transform only holds the card's place in the arch, so hovering
-     animates the whole transform and the card never snaps. */
+  /* Select and pick-up are animations, not jumps: the card eases over a fifth
+     of a second with a soft overshoot. The inline transform holds the card's
+     place in the arch, so the transition covers the whole transform. */
   transform-origin: 50% 100%;
   transition:
     transform 0.22s var(--ease-bounce),
@@ -306,26 +305,17 @@
     filter 0.2s ease;
   will-change: transform;
 }
-/* The hovered card rises out of the fan and grows, so the fan itself can stay
-   compact: you read one card at full size without the whole hand growing.
-   `--lift` is the card's place in the arch, set inline per card; hover adds to
-   it rather than replacing it, so the fan never collapses on the way up.
-   It also sharpens: a card in shadow under your pointer should read as lit. */
-/* Lift and grow on hover; lift a little more when selected. The ring that says
-   "you can play this" is not part of these rules — it belongs to the card face,
-   see the playable rules further down, so only one ring is ever drawn. */
+/* Hover changes nothing.
+   It used to lift the card and grow it, which read as the card being played —
+   and before that it fired the card-flip sample too. Both were the same
+   mistake: your pointer coming to rest is not a move. A card now answers the
+   pointer with its ring and its cursor and stays exactly where it is; the lift,
+   the grow and the sound belong to the play, which is the only thing that
+   actually moves a card. */
 .hand-card.playable:hover,
 .hand-card.playable:focus-visible {
-  /* A nudge, not a pick-up. The card used to rise 30px and grow 22%, which
-     read as the card being played — it is only your pointer coming to rest. */
-  transform: translateY(calc(var(--lift, 0px) - 12px)) rotate(var(--rot, 0deg)) scale(1.06);
   z-index: 70;
-  filter: brightness(1.08) saturate(1.05);
-  box-shadow:
-    0 10px 0 rgba(0, 0, 0, 0.34),
-    0 22px 34px rgba(0, 0, 0, 0.45);
 }
-/* selected stays the highest thing on screen, above any arch peak or hover */
 .hand-card.selected {
   transform: translateY(calc(var(--lift, 0px) - 24px)) rotate(var(--rot, 0deg)) scale(1.08);
   z-index: 80;
@@ -338,7 +328,6 @@
   cursor: not-allowed;
 }
 .hand-card.unplayable:hover {
-  transform: translateY(calc(var(--lift, 0px) - 10px)) rotate(var(--rot, 0deg));
   filter: saturate(0.8) brightness(0.9);
 }
 /* A card that cannot be played still answers the pointer, just without the
@@ -349,10 +338,6 @@
 @media (prefers-reduced-motion: reduce) {
   .hand-card {
     transition-duration: 0.01ms;
-  }
-  .hand-card.playable:hover,
-  .hand-card.playable:focus-visible {
-    transform: translateY(calc(var(--lift, 0px) - 18px)) rotate(var(--rot, 0deg));
   }
 }
 .hand-card .playable-dot {
@@ -571,12 +556,13 @@
     0 6px 0 rgba(0, 0, 0, 0.35),
     0 10px 20px rgba(0, 0, 0, 0.4);
 }
+/* Hover brightens the ring, nothing else. */
 .hand-card.playable:hover > .card,
 .hand-card.playable:focus-visible > .card {
   box-shadow:
     0 0 0 4px rgba(199, 243, 107, 0.92),
-    0 10px 0 rgba(0, 0, 0, 0.34),
-    0 18px 28px rgba(0, 0, 0, 0.45);
+    0 6px 0 rgba(0, 0, 0, 0.35),
+    0 10px 20px rgba(0, 0, 0, 0.4);
 }
 /* Selected: one ring, wider and fully opaque. A second translucent halo was
    tried and dropped — two concentric greens read as the same doubled stroke

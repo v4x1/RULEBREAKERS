@@ -21,7 +21,6 @@ const SAMPLES: Partial<Record<SfxName, string>> = {
 };
 type SfxName =
   | 'click'
-  | 'hover'
   | 'card'
   | 'draw'
   | 'curse'
@@ -138,9 +137,6 @@ class AudioEngine {
     switch (name) {
       case 'click':
         this.blip(520, 0.09, 'triangle', 0.22, 720);
-        break;
-      case 'hover':
-        this.blip(760, 0.05, 'sine', 0.07);
         break;
       case 'card':
         this.blip(320, 0.11, 'triangle', 0.2, 190);

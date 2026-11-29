@@ -87,6 +87,9 @@ function fanStyle(index: number, count: number, pointed: 'hover' | 'holding' | n
     ['--r' as string]: `${rot}deg`,
     ['--l' as string]: `${lift}px`,
     ['--pointed' as string]: pointed ? '1' : '0',
+    // Only a *held* card rises. Pointing at one rings it and brings it forward,
+    // but must not look like a play.
+    ['--hold' as string]: pointed === 'holding' ? '1' : '0',
     marginLeft: index === 0 ? 0 : -slice,
     zIndex: pointed ? 20 : index,
   };
@@ -553,7 +556,9 @@ export function GameScreen() {
         >
           {/* the ring: every other player, positioned around the table */}
           <div className="seats-ring">
-            {seats.map(({ player, x, y, seatIndex }) => (
+            {seats.map(({ player, x, y, seatIndex }) => {
+              const openHand = !!player.revealed?.length;
+              return (
               <div
                 key={player.id}
                 className={`opponent ${player.isTurn ? 'is-turn' : ''}`}
@@ -586,7 +591,7 @@ export function GameScreen() {
                     player's own fan. A face never appears on this side of the
                     table; what does appear is the card they are pointing at. */}
                 <div
-                  className="opponent-hand"
+                  className={`opponent-hand ${openHand ? 'is-open' : ''}`}
                   data-gesture={player.gesture?.kind ?? undefined}
                   style={
                     {
@@ -595,37 +600,30 @@ export function GameScreen() {
                     } as React.CSSProperties
                   }
                 >
-                  {Array.from({ length: shownHandCount(player, seatIndex) }).map((_, k) => (
-                    <CardBack
-                      key={k}
-                      size="fan"
-                      className={
-                        player.gesture && player.gesture.at === k
-                          ? `is-pointed is-${player.gesture.kind}`
-                          : undefined
-                      }
-                      // eslint-disable-next-line react/no-unknown-property
-                      {...{
-                        style: fanStyle(
-                          k,
-                          shownHandCount(player, seatIndex),
-                          player.gesture?.at === k ? player.gesture.kind : null,
-                        ),
-                      }}
-                    />
-                  ))}
+                  {Array.from({ length: shownHandCount(player, seatIndex) }).map((_, k) => {
+                    const shown = openHand ? player.revealed?.[k] : undefined;
+                    const pointed = player.gesture?.at === k ? player.gesture.kind : null;
+                    // Open Book flips the hand itself. A separate strip of tiny
+                    // cards under the fan was a second, unreadable copy of a
+                    // hand that was already on screen — you had to look away
+                    // from the cards to see what the cards were.
+                    return (
+                      <CardBack
+                        key={shown?.uid ?? k}
+                        size="fan"
+                        className={`reveal-slot ${shown ? 'is-open' : ''} ${
+                          pointed ? `is-pointed is-${pointed}` : ''
+                        }`}
+                        title={openHand ? 'Open Book — this hand is public' : undefined}
+                        {...{
+                          style: fanStyle(k, shownHandCount(player, seatIndex), pointed),
+                        }}
+                      >
+                        {shown && <CardView card={shown} size="fan" className="reveal-face" />}
+                      </CardBack>
+                    );
+                  })}
                 </div>
-
-                {player.revealed && player.revealed.length > 0 && (
-                  <div className="revealed-row" title="Open Book — this hand is public">
-                    {player.revealed.slice(0, 3).map((c) => (
-                      <CardView key={c.uid} card={c} size="tiny" />
-                    ))}
-                    {player.revealed.length > 3 && (
-                      <span className="hand-count-badge">+{player.revealed.length - 3}</span>
-                    )}
-                  </div>
-                )}
 
                 <div className="seat-badges">
                   {player.affectedBy.slice(0, 3).map((rid, k) => (
@@ -633,7 +631,8 @@ export function GameScreen() {
                   ))}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* centre: the two piles, nothing underneath them */}
