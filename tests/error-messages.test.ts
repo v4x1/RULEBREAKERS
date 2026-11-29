@@ -1,47 +1,20 @@
 /**
  * Error strings reach players, so they must be right.
  *
- * Two real regressions this covers:
+ * Three real regressions this covers:
  *  - canStart() returns prose ("Everyone must be ready"), which a code-only
  *    translator replaced with "Something went wrong." — destroying the single
  *    most useful message in the lobby.
  *  - joining a code nobody hosts said "the hosting tab was closed", which is
  *    alarming and usually simply untrue.
+ *  - with no other tab open, a join cannot possibly succeed, so blaming the
+ *    letters sends the player hunting for a typo that isn't there.
+ *
+ * The function is imported for real. It used to be scraped out of the source
+ * with a regex, which tested a copy of the code rather than the shipped one.
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
-const src = readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
-
-/**
- * The translator, extracted by line so the snippet is complete.
- * (A regex without line anchors truncated the const declaration.)
- */
-function extract(): string {
-  const lines = src.split('\n');
-  const start = lines.findIndex((l) => l.startsWith('const ERROR_MESSAGES'));
-  expect(start).toBeGreaterThan(-1);
-  const end = lines.findIndex((l, i) => i > start && l.startsWith('function translateError'));
-  expect(end).toBeGreaterThan(start);
-  // through the closing brace of translateError
-  let close = -1;
-  for (let i = end; i < lines.length; i++) {
-    if (lines[i] === '}') {
-      close = i;
-      break;
-    }
-  }
-  // new Function() parses plain JS, so drop the TS type annotation.
-  return lines
-    .slice(start, close + 1)
-    .join('\n')
-    .replace(/^const ERROR_MESSAGES:\s*Record<[^>]+>\s*=/, 'const ERROR_MESSAGES =')
-    .replace(/function translateError\(value: string\): string/, 'function translateError(value)');
-}
-
-// eslint-disable-next-line no-new-func
-const translateError = new Function(`${extract()}; return translateError;`)() as (v: string) => string;
+import { translateError } from '../src/lib/store';
 
 describe('error translation', () => {
   it('passes through the rule messages the engine produces', () => {
@@ -64,6 +37,14 @@ describe('error translation', () => {
     expect(text).toMatch(/new code/i);
     // Must not claim a tab was closed: a reload or a wrong code look identical.
     expect(text.toLowerCase()).not.toContain('closed');
+  });
+
+  it('explains an impossible join instead of blaming the code', () => {
+    const text = translateError('SOLO_TAB');
+    // Must name the real constraint: same browser, other tab.
+    expect(text).toMatch(/another tab of this same browser/i);
+    expect(text).toMatch(/different browser|device/i);
+    expect(text).not.toMatch(/double-check/i);
   });
 
   it('never leaks an unknown raw token', () => {

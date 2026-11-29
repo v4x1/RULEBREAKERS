@@ -35,6 +35,7 @@ export interface PeerSocketLike {
 /** Envelope exchanged between tabs. */
 type Message =
   | { kind: 'hello'; tabId: string; hasLeader: boolean }
+  | { kind: 'here'; tabId: string }
   | { kind: 'intent'; reqId: string; tabId: string; event: string; payload: unknown; room: string | null }
   | { kind: 'ack'; reqId: string; result: unknown }
   | { kind: 'event'; event: string; payload: unknown; room: string | null; to: string | null }
@@ -103,6 +104,31 @@ export class PeerHost implements PeerSocketLike {
   /** Pending reply to "does this room exist anywhere?". */
   private roomAnswer: ((reply: { found: boolean; holding: boolean }) => void) | null = null;
 
+  /** True once another tab on this origin has answered us. */
+  private sawPeer = false;
+
+  /**
+   * Ask whether any other tab of this app is open on this origin.
+   *
+   * A room code only resolves between tabs of the same origin, so this decides
+   * whether "not found" means "wrong code" or "the room is somewhere this tab
+   * cannot reach" — the difference between a typo and an impossible request.
+   */
+  peerPresent(timeoutMs = 350): Promise<boolean> {
+    if (!this.bc) return Promise.resolve(false);
+    if (this.sawPeer) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      this.bc!.postMessage({ kind: 'hello', tabId: this.tabId, hasLeader: this.isLeader } satisfies Message);
+      const timer = setTimeout(() => resolve(this.sawPeer), timeoutMs);
+      const check = setInterval(() => {
+        if (!this.sawPeer) return;
+        clearInterval(check);
+        clearTimeout(timer);
+        resolve(true);
+      }, 50);
+      setTimeout(() => clearInterval(check), timeoutMs + 50);
+    });
+  }
   /** True when this tab is able to answer intents locally (it runs the host). */
   private forwarder = false;
   private get isLeader(): boolean {
@@ -415,6 +441,18 @@ export class PeerHost implements PeerSocketLike {
     if (!msg) return;
     switch (msg.kind) {
       case 'hello':
+        // Answer so the asker knows it is not alone. A room code can only
+        // resolve between tabs of the SAME origin: another browser, another
+        // Cloudflare preview URL or a mobile device cannot see this channel,
+        // and saying "wrong code" there sends the player hunting for a typo
+        // that does not exist.
+        if (msg.tabId !== this.tabId) {
+          this.bc?.postMessage({ kind: 'here', tabId: this.tabId } satisfies Message);
+        }
+        break;
+
+      case 'here':
+        if (msg.tabId !== this.tabId) this.sawPeer = true;
         break;
 
       case 'room-query': {

@@ -27,6 +27,8 @@ export interface SocketLike {
   readonly connected: boolean;
   /** Present on the cross-tab host: lets this tab answer intents locally. */
   becomeLeader?(): void;
+  /** Present on the cross-tab host: is another tab of this app open here? */
+  peerPresent?(timeoutMs?: number): Promise<boolean>;
 }
 
 let socket: SocketLike | null = null;
@@ -99,6 +101,21 @@ export interface Ack<T = unknown> {
   playerId?: string;
 }
 
+/**
+ * A join failed to find the room. Distinguish the two cases the player cannot
+ * tell apart from the message they get:
+ *  - another tab is open here, so the room belongs to a different window or the
+ *    code is genuinely wrong → say the code does not exist;
+ *  - no other tab is open at all, so nothing here could ever resolve the code.
+ *    Blaming the letters sends the player hunting for a typo that isn't there.
+ */
+async function explainMissingRoom(s: SocketLike, ack: Ack<unknown>): Promise<Ack<unknown>> {
+  const peer = s.peerPresent?.() ?? Promise.resolve(true);
+  const present = await peer;
+  if (present) return ack;
+  return { ok: false, error: 'SOLO_TAB' };
+}
+
 export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>> {
   return new Promise((resolve) => {
     const s = getSocket();
@@ -106,10 +123,15 @@ export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>>
       // Creating a room makes this tab serve it for the other windows, and
       // announce it so a join from another window is routed here.
       if (event === 'room:create') s.becomeLeader?.();
-      s.emit(event, payload, (res: Ack<unknown>) => {
+      s.emit(event, payload, async (res: Ack<unknown>) => {
+        const ack = (res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' };
         // The transport itself marks a created room as served by this tab, so
         // nothing here has to remember to. (It used to, and forgot.)
-        resolve((res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' });
+        if (event === 'room:join' && !ack.ok && ack.error === 'ROOM_NOT_FOUND') {
+          resolve(await explainMissingRoom(s, ack));
+          return;
+        }
+        resolve(ack);
       });
       return;
     }

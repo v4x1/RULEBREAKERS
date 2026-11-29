@@ -61,7 +61,16 @@ interface Store {
 
 const StoreCtx = createContext<Store | null>(null);
 
+// Per tab, not per site: localStorage is shared by every tab of this origin, so
+// a second tab would adopt the first tab's seat and start driving it.
 const SESSION_KEY = 'rulebreakers.session.v1';
+function sessionStore() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return window.localStorage;
+  }
+}
 
 interface StoredSession {
   code: string;
@@ -141,7 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const s = getSocket();
     const onConnect = () => {
       setConnection('online');
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = sessionStore().getItem(SESSION_KEY);
       if (raw && !playerId) {
         try {
           const session = JSON.parse(raw) as StoredSession;
@@ -153,12 +162,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 setIdentityRaw({ name: session.name, avatar: session.avatar });
                 if (res.room.phase === 'lobby') setScreenRaw('lobby');
               } else {
-                localStorage.removeItem(SESSION_KEY);
+                sessionStore().removeItem(SESSION_KEY);
               }
             },
           );
         } catch {
-          localStorage.removeItem(SESSION_KEY);
+          sessionStore().removeItem(SESSION_KEY);
         }
       }
     };
@@ -185,7 +194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         else if (ev.type === 'curse:goblin') setFx({ kind: 'goblin', seq: ev.seq });
       }
       try {
-        const session = localStorage.getItem(SESSION_KEY);
+        const session = sessionStore().getItem(SESSION_KEY);
         if (session) {
           const parsed = JSON.parse(session) as StoredSession;
           if (parsed.playerId === state.youId) return;
@@ -212,7 +221,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // persist session when identity/room known
   const persistSession = useCallback((code: string, pid: string, name: string, avatar: AvatarRef) => {
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ code, playerId: pid, name, avatar }));
+      sessionStore().setItem(SESSION_KEY, JSON.stringify({ code, playerId: pid, name, avatar }));
     } catch {
       /* ignore */
     }
@@ -258,7 +267,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const leaveRoom = useCallback(() => {
     getSocket().emit('game:leave');
-    localStorage.removeItem(SESSION_KEY);
+    sessionStore().removeItem(SESSION_KEY);
     setRoom(null);
     setGame(null);
     setPlayerId(null);
@@ -369,6 +378,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 const ERROR_MESSAGES: Record<string, string> = {
   ROOM_NOT_FOUND: 'No room with that code. Double-check the letters!',
+  // A code can only resolve between tabs of the same site in the same browser.
+  // With no other tab open, the code cannot exist here no matter how it is
+  // typed — saying "wrong code" would send the player hunting for a typo.
+  SOLO_TAB:
+    'That code can only find a room in another tab of this same browser. Open the lobby tab here — a different browser or device needs the game server.',
   GAME_IN_PROGRESS: 'That match has already started.',
   ROOM_FULL: 'That room is full (8 players).',
   NAME_TAKEN: 'Someone there already has that name.',
@@ -384,8 +398,13 @@ const ERROR_MESSAGES: Record<string, string> = {
   SERVER_ERROR: 'Something went wrong on the game side. Try again.',
 };
 
-/** Error strings are either one of our codes, or already-readable prose. */
-function translateError(value: string): string {
+/**
+ * Error strings are either one of our codes, or already-readable prose.
+ *
+ * Exported so tests can assert exactly what a player would read, rather than
+ * scraping the source.
+ */
+export function translateError(value: string): string {
   if (!value) return '';
   const mapped = ERROR_MESSAGES[value];
   if (mapped) return mapped;

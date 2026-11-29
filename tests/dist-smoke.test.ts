@@ -50,7 +50,10 @@ describe('built bundle', () => {
     // the module-only syntax jsdom cannot load from a string).
     const runnable = code
       .replace(/^import[^;]+;/gm, '')
-      .replace(/^export[^{]*\{[^}]*\};?$/gm, '');
+      .replace(/^export[^{]*\{[^}]*\};?$/gm, '')
+      // A classic script has no `import.meta`; asset URLs are absolute in the
+      // built bundle, so the base can be replaced with the page origin.
+      .replace(/import\.meta\.url/g, `'${window.location.origin}/'`);
     // eslint-disable-next-line no-new-func
     new Function(runnable)();
 

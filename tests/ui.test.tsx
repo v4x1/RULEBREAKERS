@@ -18,6 +18,7 @@ import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ResultScreen } from '../src/screens/ResultScreen';
 import { CardView } from '../src/components/Card';
 import { TableArt } from '../src/components/TableArt';
+import { mockGame } from './helpers/game-harness';
 import { AvatarView } from '../src/components/Avatar';
 import { buildBaseDeck, SHADOW_PACK } from '../shared/catalogue';
 import type { ClientGameState } from '../shared/types';
@@ -36,67 +37,6 @@ beforeAll(() => {
   });
   window.HTMLElement.prototype.scrollIntoView = () => {};
 });
-
-function mockGame(over: Partial<ClientGameState> = {}): ClientGameState {
-  const players = [
-    {
-      id: 'me',
-      name: 'Me',
-      avatar: { kind: 'builtin' as const, id: 'gloop' },
-      connected: true,
-      isBot: false,
-      isHost: true,
-      ready: true,
-      seat: 0,
-      handCount: 3,
-      finished: false,
-      isTurn: true,
-      affectedBy: [],
-    },
-    {
-      id: 'op',
-      name: 'Opponent',
-      avatar: { kind: 'builtin' as const, id: 'fizz' },
-      connected: true,
-      isBot: true,
-      isHost: false,
-      ready: true,
-      seat: 1,
-      handCount: 5,
-      finished: false,
-      isTurn: false,
-      affectedBy: ['heavy-toll'],
-    },
-  ];
-  return {
-    code: 'ABCDE',
-    players,
-    deckCount: 42,
-    discard: [{ uid: 'd1', defId: 'n:red:7:0' }],
-    topCard: { uid: 'd1', defId: 'n:red:7:0' },
-    activeColor: 'red',
-    direction: 1,
-    turnPlayerId: 'me',
-    turnState: { playerId: 'me', playsLeft: 1, drew: false },
-    rules: [],
-    pending: null,
-    phase: 'playing',
-    winners: [],
-    blackActive: false,
-    log: [{ seq: 1, text: 'Match started' }],
-    youId: 'me',
-    youHand: [
-      { uid: 'h1', defId: 'n:red:3:0' },
-      { uid: 'h2', defId: 'r:color-prison' },
-      { uid: 'h3', defId: 'c:mass-draw' },
-    ],
-    canPlay: { h1: true },
-    isYourTurn: true,
-    version: 1,
-    effects: [],
-    ...over,
-  };
-}
 
 /** Renders a component with a store pre-populated with a fake game. */
 function GameHarness({ game }: { game: ClientGameState }) {
@@ -233,11 +173,19 @@ describe('UI smoke tests', () => {
       </StoreProvider>,
     );
     expect(container.querySelector('.game-screen')).toBeTruthy();
-    expect(container.querySelectorAll('.hand-card').length).toBe(3);
+    // The main game: number and action cards only.
+    const main = container.querySelectorAll('.hand-card');
+    expect(main.length).toBe(1);
+    // Break cards (curse/reward/chaos) sit in their own pillar, not the fan.
+    const side = container.querySelectorAll('.side-card');
+    expect(side.length).toBe(2);
     expect(container.querySelector('.area-A')).toBeTruthy();
     expect(container.querySelector('.area-B')).toBeTruthy();
     // the effect zone caption is painted by CSS, so assert on structure
     expect(container.querySelectorAll('.area-B .effect-list').length).toBe(1);
+    // Opponents are a column with readable hands, not a squeezed horseshoe.
+    expect(container.querySelectorAll('.opponent').length).toBeGreaterThan(0);
+    expect(container.querySelector('.table-svg')).toBeNull();
     cleanup();
   });
 

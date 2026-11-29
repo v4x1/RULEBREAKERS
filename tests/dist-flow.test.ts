@@ -40,7 +40,12 @@ describe('built bundle on a static host', () => {
       }),
     });
     window.HTMLElement.prototype.scrollIntoView = () => {};
-    const runnable = code.replace(/^import[^;]+;/gm, '').replace(/^export[^{]*\{[^}]*\};?$/gm, '');
+    const runnable = code
+      .replace(/^import[^;]+;/gm, '')
+      .replace(/^export[^{]*\{[^}]*\};?$/gm, '')
+      // A classic script has no `import.meta`; asset URLs are absolute in the
+      // built bundle, so the base can be replaced with the page origin.
+      .replace(/import\.meta\.url/g, `'${window.location.origin}/'`);
     // eslint-disable-next-line no-new-func
     new Function(runnable)();
 

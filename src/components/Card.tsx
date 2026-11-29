@@ -7,8 +7,9 @@ import {
   tryGetCardDef,
 } from '../../shared/catalogue';
 import { Glyph } from './Glyph';
+import { artFor } from './cardArt';
 
-export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge';
+export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge' | 'fan';
 
 /** Colours that have a generated illustrated plate in /card-art. */
 const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);
@@ -60,6 +61,10 @@ export const CardView = memo(function CardView({
   const kind = ruleDef?.kind;
   const cls = colorClass(def.color, def.category, kind);
 
+  // The illustrated face carries the name and the rule text, so the drawn
+  // internals are only a fallback for a card whose art is missing.
+  const art = artFor(card.defId);
+
   const cornerLabel =
     def.category === 'number'
       ? String(def.number)
@@ -76,8 +81,9 @@ export const CardView = memo(function CardView({
       onClick={onClick}
       title={title ?? `${def.name}${def.text ? ` — ${def.text}` : ''}`}
       data-category={def.category}
-      data-plate={PLATES.has(def.color ?? '') ? def.color : undefined}
+      data-plate={art ? undefined : PLATES.has(def.color ?? '') ? def.color : undefined}
     >
+      {art && <img className="card-art" src={art} alt="" aria-hidden="true" draggable={false} />}
       {def.category === 'rule' && (
         <div className="kind-ribbon">{kind === 'reward' ? 'REWARD' : 'CURSE'}</div>
       )}
