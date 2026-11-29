@@ -60,6 +60,23 @@ describe('game table layout', () => {
     expect(fanCards.length).toBeGreaterThan(0);
   });
 
+  it('keeps the table a 3-area grid with the hand row below it', () => {
+    const { container } = renderGame();
+    const wrap = container.querySelector('.table-wrap')!;
+    // Exactly one child per grid area: a stray sibling would land in an
+    // implicit track and push the layout around, as it did when the HUD grid
+    // and the markup disagreed.
+    for (const sel of ['.opponents', '.table-center', '.area-B']) {
+      expect({ sel, n: wrap.querySelectorAll(`:scope > ${sel}`).length }).toEqual({ sel, n: 1 });
+    }
+    expect(wrap.querySelectorAll(':scope > *').length).toBe(3);
+
+    // The HUD is one column: the hand row is a direct child and nothing else
+    // is expected to sit beside it.
+    const hud = container.querySelector('.game-hud')!;
+    expect(hud.querySelector(':scope > .hand-row')).toBeTruthy();
+  });
+
   it('paints every card with its illustrated face', () => {
     const { container } = renderGame();
     const cards = [...container.querySelectorAll('.card')];
