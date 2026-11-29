@@ -31,6 +31,13 @@ export interface Room {
   createdAt: number;
   tokenByPlayer: Map<string, string>;
   lastActive: number;
+  /**
+   * The `seq` of the last event batch that changed the whole table — a rule,
+   * curse, reward or chaos card. The host reads it to give those a longer beat
+   * before the next bot moves, so a player has a chance to notice that every
+   * card in their hand just changed colour.
+   */
+  lastBreakSeq?: number;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

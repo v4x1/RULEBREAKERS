@@ -12,12 +12,27 @@ import path from 'node:path';
 const src = readFileSync(path.resolve(__dirname, '../server/host.ts'), 'utf8');
 
 describe('bot pacing', () => {
-  it('pauses before acting, with a human-scaled delay', () => {
+  it('pauses long enough to follow what a bot did', () => {
     const fn = src.slice(src.indexOf('private botThinkMs'), src.indexOf('private scheduleBot'));
     expect(fn).toBeTruthy();
-    // at least most of a second, and varied so it is not metronomic
-    expect(fn).toMatch(/900/);
+    // The old beat was ~900-1600ms per step, which blurred a whole bot turn.
+    expect(fn).toMatch(/BOT_THINK_MS/);
     expect(fn).toMatch(/Math\.random/);
+    // ...and the numbers behind it are at least a readable beat, and varied so
+    // the table does not tick like a metronome.
+    const base = Number(src.match(/BOT_THINK_MS = (\d+)/)?.[1]);
+    const jitter = Number(src.match(/BOT_THINK_JITTER_MS = (\d+)/)?.[1]);
+    expect(base).toBeGreaterThanOrEqual(1500);
+    expect(jitter).toBeGreaterThan(0);
+  });
+
+  it('gives a rule or chaos effect its own longer beat', () => {
+    // A curse re-colours the whole hand; the next bot must not move straight away.
+    expect(src).toMatch(/botEffectMs/);
+    expect(src).toMatch(/lastPushWasBreak/);
+    const effect = Number(src.match(/BOT_EFFECT_MS = (\d+)/)?.[1]);
+    const think = Number(src.match(/BOT_THINK_MS = (\d+)/)?.[1]);
+    expect(effect).toBeGreaterThan(think);
   });
 
   it('routes bot turns through the thinking pause', () => {

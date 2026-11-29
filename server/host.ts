@@ -118,6 +118,14 @@ export class GameHost {
       const key = `${room.code}:${p.id}`;
       const since = this.lastEventsSent.get(key) ?? 0;
       const newEvents = events.filter((e) => e.seq > since) as GameEvent[];
+      /*
+       * Remember when the table itself changed. The pacing of the next bot
+       * beat depends on it: a curse or a chaos card re-colours your whole hand,
+       * and you need longer than the time it takes a bot to play its next card
+       * to notice that.
+       */
+      if (newEvents.some((e) => e.style === 'rule' || e.style === 'curse' || e.style === 'chaos'))
+        room.lastBreakSeq = room.engine.state.seq;
       this.lastEventsSent.set(key, room.engine.state.seq);
       this.transport.emitTo(clientId, 'game:state', { state, events: newEvents });
     }
@@ -135,24 +143,71 @@ export class GameHost {
   private static readonly RETRY_MS = 2000;
 
   /**
+   * Bot thinking time, in milliseconds.
+   *
+   * Was ~900-1600ms per step, which for a bot turn made of several steps (play,
+   * rule prompt, curse tick, forced draw) blurred into one motion. The numbers
+   * are the ones the pacing test asserts on, so they are named rather than
+   * buried in the function.
+   */
+  private static readonly BOT_THINK_MS = 1600;
+  private static readonly BOT_THINK_JITTER_MS = 900;
+  /** A bot whose play fired a rule or chaos effect waits longer than this. */
+  private static readonly BOT_EFFECT_MS = 2200;
+  private static readonly BOT_EFFECT_JITTER_MS = 800;
+  /**
+   * The first beat after a bot inherits a seat (a player left and a bot took
+   * over). Long enough that the handover is visible rather than instantaneous.
+   */
+  private static readonly BOT_TAKEOVER_MS = 1400;
+
+  /**
    * How long a bot "thinks".
    *
-   * A machine answering in 40ms does not read as an opponent, it reads as a
-   * glitch — you cannot tell whether it even considered the card. Bots now
-   * pause roughly as long as a person scanning their hand, varied per turn so
-   * the table does not tick like a metronome.
+   * The pause has to cover what actually happens in that turn. A bot that plays
+   * one card and answers one prompt was being given about a second per step,
+   * which meant a whole turn — a card, a rule, the curse that followed it, the
+   * extra draw — went by faster than a person could read one line of the log,
+   * let alone work out what had changed in their own hand. Several bots chained
+   * together made it a slideshow.
+   *
+   * So the beat is now long enough to follow: a card play, then a longer settle
+   * when the play fires a rule or chaos effect, because that is the moment there
+   * is something new on the table to read.
    */
   private botThinkMs(room: Room): number {
-    const players = room.players.filter((p) => !p.isBot).length;
+    const humans = room.players.filter((p) => !p.isBot).length;
     // More humans at the table means a longer, more watchable beat.
-    const base = 900 + players * 180;
-    const jitter = Math.random() * 700;
+    const base = GameHost.BOT_THINK_MS + humans * 150;
+    const jitter = Math.random() * GameHost.BOT_THINK_JITTER_MS;
     return Math.round(base + jitter);
+  }
+
+  /** A pause long enough to read the effect a bot just set off. */
+  private botEffectMs(): number {
+    return Math.round(
+      GameHost.BOT_EFFECT_MS + Math.random() * GameHost.BOT_EFFECT_JITTER_MS,
+    );
+  }
+
+  /**
+   * Did the last batch of events change the whole table?
+   *
+   * A curse, a reward or a chaos card is not one more card on a pile — it can
+   * re-colour every card in your hand. Those need a beat of their own before
+   * the next bot moves.
+   */
+  private lastPushWasBreak(room: Room): boolean {
+    if (!room.engine || !room.lastBreakSeq) return false;
+    // Only the most recent turn counts: a rule fired three turns ago must not
+    // slow the table down for ever.
+    return room.engine.state.seq - room.lastBreakSeq < 8;
   }
 
   private scheduleBot(room: Room, delay?: number) {
     if (!room.engine) return;
-    const wait = delay ?? this.botThinkMs(room);
+    const wait =
+      delay ?? (this.lastPushWasBreak(room) ? this.botEffectMs() : this.botThinkMs(room));
     // The pause is the bot's thinking time, so the hand moves *during* it and
     // the card is committed when the timer fires. Animating after the move
     // would show a bot pointing at a hand it no longer holds.
@@ -185,7 +240,8 @@ export class GameHost {
         engine.botTurn(pid);
         engine.setGesture(pid, null);
         this.pushState(room);
-        // Answering a pending can hand the turn straight to another bot.
+        // Answering a pending can hand the turn straight to another bot. If the
+        // answer set something off, the next bot waits to be read first.
         return this.scheduleBot(room);
       }
       // The engine addresses turns by seat index, not by player id.
@@ -321,7 +377,8 @@ export class GameHost {
           if (st) st.isBot = true;
         }
         this.pushState(room);
-        this.scheduleBot(room, 700);
+        // A bot just took over a seat: give the table a beat to notice.
+        this.scheduleBot(room, GameHost.BOT_TAKEOVER_MS);
       },
       120_000,
     );
@@ -670,7 +727,8 @@ export class GameHost {
     for (const room of this.manager.rooms.values()) {
       if (room.engine) this.pushState(room);
       this.pushLobby(room);
-      if (room.engine && room.engine.state.phase === 'playing') this.scheduleBot(room, 800);
+      if (room.engine && room.engine.state.phase === 'playing')
+        this.scheduleBot(room, GameHost.BOT_TAKEOVER_MS);
     }
   }
 
