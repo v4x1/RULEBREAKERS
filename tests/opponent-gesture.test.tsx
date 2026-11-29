@@ -142,7 +142,12 @@ describe('an opponent\u2019s hand on screen', () => {
     const { container } = renderGame(withOpponent(6, { at: 1, kind: 'holding' }));
     for (const back of backs(container)) {
       expect(back.classList.contains('card-back')).toBe(true);
-      expect(back.querySelector('.card-art, .big-number, .corner')).toBeNull();
+      // The painted back IS an image now, so "no face" means "the back's image
+      // and nothing else": no face art, no printed number, no corner label.
+      expect(back.querySelector('.card-art:not(.card-back-art)')).toBeNull();
+      expect(back.querySelector('.big-number, .corner')).toBeNull();
+      const img = back.querySelector('img');
+      if (img) expect(img.className).toContain('card-back-art');
     }
   });
 });

@@ -175,6 +175,8 @@ select {
     0 6px 0 rgba(0, 0, 0, 0.35);
 }
 
+/* `sr-only` is the same utility under the name the card components use. */
+.sr-only,
 .visually-hidden {
   position: absolute;
   width: 1px;

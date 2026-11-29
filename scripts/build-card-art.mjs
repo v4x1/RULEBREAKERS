@@ -1,207 +1,453 @@
 /**
- * Turns the generated card art in ./card-art-src into compact web assets:
+ * Builds every card face from the artwork in ./cards.
  *
- *   public/card-art/plate-<colour>.png   card face plates (no glyph)
- *   public/card-art/back.png             card back
- *   public/card-art/icon-<name>.png      glyphs keyed off a flat magenta bg
+ *   cards/shared/*-face.png    the painted body for each card family
+ *   cards/shared/*-panel.png   the two text rails (name + rule text)
+ *   cards/shared/action-nameplate.png
+ *   cards/shared/card-back.png
+ *   cards/numbers/<color>/<n>.png, cards/actions/<color>/<action>.png
+ *   cards/curses/*.png, cards/rewards/*.png, cards/chaos/*.png
  *
- * Run with `node scripts/build-card-art.mjs` after adding raw art.
+ * …into `src/assets/card-art/<key>.webp`, which is what the game shows.
+ *
+ * **These are composites, not crops.** The supplied files are art *sheets*:
+ * a body with an empty well in the middle and glyphs on their own. The old
+ * pipeline cropped those into 108 pieces and left the browser to stack them
+ * with absolutely-positioned text, which is why numbers floated across a
+ * plate and rule text was cut off at small sizes. Baking the composite here
+ * means one image per card, the name and rule text are already typeset, and
+ * the card renders identically at every size.
+ *
+ * Run with `node scripts/build-card-art.mjs`.
  */
 import sharp from 'sharp';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const SRC = 'card-art-src';
-const OUT = 'public/card-art';
-const PLATE_W = 320;
-const PLATE_H = 464;
-const ICON = 200;
+const CARDS = 'cards';
+const OUT = 'src/assets/card-art';
 
-const PLATES = ['red', 'blue', 'green', 'yellow', 'black'];
+/** Card faces are 2:3. 380×570 is 1.9× the largest on-screen card. */
+const W = 380;
+const H = 570;
+const WEBP = { quality: 82, effort: 6 };
+
+/* ------------------------------------------------------------------ */
+/* Where things sit on the sheet, as fractions of the card            */
+/* ------------------------------------------------------------------ */
+/** The well the glyph goes in, above the text rails. */
+const ART = { w: 0.82, top: 0.115, h: 0.545 };
+/**
+ * The name rail and the rule-text rail.
+ *
+ * Measured off the supplied panel overlay rather than guessed: the panel is
+ * opaque art, so every pixel of text placed by eye landed on a rail edge.
+ * The overlay spans 68.2–94.6% of the card and is split by a notch at 77.4%:
+ * the name goes in the upper rail, the rule text in the lower one.
+ */
+const NAME_RAIL = { mid: 0.727, x0: 0.09, x1: 0.91 };
+const TEXT_RAIL = { top: 0.782, bottom: 0.942, x0: 0.10, x1: 0.90 };
+/** Action cards use a single narrower nameplate (80.5–90.5%). */
+const ACTION_RAIL = { mid: 0.855 };
+/** Curse / reward / chaos all share one pill above the name rail. */
+const KIND_CHIP = { mid: 0.638, size: 0.026 };
 
 /**
- * Finds the card bounds by locating the card's own outer edge: start from the
- * page centre (always card) and walk out until the colour stops changing
- * smoothly on all four sides. The walk is done on several parallel lines and
- * the median is used, so notches and props do not drag the box open.
+ * The CURSE / REWARD / CHAOS chip, printed into the art.
+ *
+ * It used to be DOM text pinned to the top of the card, which is why it had to
+ * be re-tuned for every size and kept colliding with the painted frame. Printed
+ * here it is part of the card, exactly like the name.
  */
-async function findCardBox(file) {
-  const full = await sharp(file).metadata();
-  const W = 420;
-  const { data, info } = await sharp(file)
-    .resize(W, null)
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const { width, height } = info;
-  const px = (x, y) => {
-    const i = (y * width + x) * 4;
-    return [data[i], data[i + 1], data[i + 2]];
-  };
-  const diff = (a, b) =>
-    Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  // a hard edge in these renders is >90; card gradients stay well under 40
-  const EDGE = 80;
-  const walk = (sx, sy, dx, dy, limit) => {
-    let x = sx;
-    let y = sy;
-    let prev = px(x, y);
-    for (let i = 0; i < limit; i++) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) return i;
-      const cur = px(nx, ny);
-      if (diff(prev, cur) > EDGE) return i;
-      prev = cur;
-      x = nx;
-      y = ny;
+function kindChipSvg(label, color) {
+  const px = Math.round(H * KIND_CHIP.size);
+  const y = H * KIND_CHIP.mid;
+  const w = Math.round(label.length * px * 0.72 + px * 1.6);
+  const h = Math.round(px * 1.85);
+  const x = Math.round((W - w) / 2);
+  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${x}" y="${Math.round(y - h / 2)}" width="${w}" height="${h}" rx="${h / 2}"
+      fill="${color}" opacity="0.92" stroke="#12091f" stroke-width="2"/>
+    <text x="${W / 2}" y="${Math.round(y + px * 0.36)}" text-anchor="middle"
+      font-family="${FONT}" font-size="${px}" font-weight="bold" letter-spacing="${Math.round(px * 0.14)}"
+      fill="#fff8e6">${esc(label)}</text>
+  </svg>`;
+}
+
+const FONT = "DejaVu Sans, Verdana, sans-serif";
+
+/** Titles that had to shrink a long way — worth eyeballing after a build. */
+const TIGHT = [];
+
+const esc = (s) =>
+  String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/**
+ * Greedy word wrap to a character budget.
+ *
+ * SVG has no line breaking, so this is the only way to keep a rule's text
+ * inside its rail. The budget is in characters at the chosen font size and
+ * is deliberately conservative — an overlong line would run off the card.
+ */
+function wrap(text, maxChars, maxLines) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length <= maxChars || !line) {
+      line = next;
+    } else {
+      lines.push(line);
+      line = word;
     }
-    return limit;
-  };
-  const cx = Math.floor(width / 2);
-  const cy = Math.floor(height / 2);
-  const med = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-  // sample lines across the middle 55% of the card
-  const lines = [-0.22, -0.12, -0.04, 0.04, 0.12, 0.22];
-  const left = med(lines.map((t) => walk(cx, Math.round(cy + t * height), -1, 0, width)));
-  const right = med(lines.map((t) => walk(cx, Math.round(cy + t * height), 1, 0, width)));
-  const top = med(lines.map((t) => walk(Math.round(cx + t * width), cy, 0, -1, height)));
-  const bottom = med(lines.map((t) => walk(Math.round(cx + t * width), cy, 0, 1, height)));
-  const s = full.width / width;
-  const clamp = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
-  const x0 = clamp((cx - left) * s, full.width - 1);
-  const y0 = clamp((cy - top) * s, full.height - 1);
-  const x1 = clamp((cx + right) * s, full.width - 1);
-  const y1 = clamp((cy + bottom) * s, full.height - 1);
-  return { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
-}
-
-/** Recolours a blue plate to another hue, keeping luminance and border tone. */
-async function recolour(srcName, outName, hueShiftDeg, satBias = 1) {
-  const file = path.join(SRC, `${srcName}.png`);
-  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const out = Buffer.from(data);
-  // The master plate is blue (hue ~210). Remap only neighbouring blues so the
-  // cream border and the neutral shadow stay untouched.
-  const BASE = 210;
-  for (let i = 0; i < data.length; i += 4) {
-    let [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    const dh = Math.abs(((h - BASE + 540) % 360) - 180);
-    // Two passes:
-    //  • vivid blue pixels are the card body → full recolour
-    //  • muted blue-grey pixels are shading and the pale frame → recast in the
-    //    new hue at one-third strength so nothing stays blue
-    if (l > 0.06 && l < 0.95 && dh < 55) {
-      if (s > 0.32) {
-        h = (BASE + hueShiftDeg + 360) % 360;
-        s = Math.min(1, s * satBias);
-      } else if (s > 0.06) {
-        h = (BASE + hueShiftDeg + 360) % 360;
-        s = s * 0.8;
-        l = Math.min(1, l * 0.92);
-      }
-    }
-    const [r, g, b] = hslToRgb(h, s, l);
-    out[i] = r;
-    out[i + 1] = g;
-    out[i + 2] = b;
   }
-  await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } })
-    .resize(PLATE_W, PLATE_H, { fit: 'fill' })
-    .png({ compressionLevel: 9, palette: true, quality: 92 })
-    .toFile(path.join(OUT, outName));
-  console.log('recolour', outName);
-}
-
-function rgbToHsl(r, g, b) {
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  let h = 0, s = 0;
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
-    else if (max === g) h = ((b - r) / d + 2) / 6;
-    else h = ((r - g) / d + 4) / 6;
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    kept[maxLines - 1] = `${kept[maxLines - 1].replace(/[.,;:]$/, '')}…`;
+    return kept;
   }
-  return [h * 360, s, l];
+  return lines;
 }
 
-function hslToRgb(h, s, l) {
-  h /= 360;
-  const f = (p, q, t) => {
-    if (t < 0) t += 1;
-    if (t > 1) t -= 1;
-    if (t < 1 / 6) return p + (q - p) * 6 * t;
-    if (t < 1 / 2) return q;
-    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-    return p;
-  };
-  if (s === 0) return [l * 255, l * 255, l * 255];
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-  const p = 2 * l - q;
-  return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255];
+/**
+ * A title-rail label, sized to fit that rail.
+ *
+ * The rails are painted into the artwork, so an overlong name does not wrap or
+ * clip gracefully — it simply runs off the end of the label. Long names shrink
+ * until they clear the rail instead.
+ */
+function titleSvg(text, railMid, { size = 0.062, weight = 'bold', fill = '#ffffff', letter = 1.4 } = {}) {
+  const px = Math.round(H * size);
+  // Advance width of a bold sans is ~0.64em per character, plus the tracking.
+  const maxW = W * (NAME_RAIL.x1 - NAME_RAIL.x0) * 0.86;
+  const est = text.length * (px * 0.64 + letter);
+  const scale = Math.min(1, maxW / Math.max(1, est));
+  const font = Math.round(px * scale);
+  if (scale < 0.82) TIGHT.push(`${text} @ ${font}px`);
+  return `<text x="${W / 2}" y="${Math.round(H * railMid + font * 0.36)}" text-anchor="middle"
+    font-family="${FONT}" font-size="${font}" font-weight="${weight}" letter-spacing="${letter}"
+    fill="${fill}" stroke="#120a1f" stroke-width="${Math.max(2, Math.round(font * 0.13))}"
+    paint-order="stroke">${esc(text)}</text>`;
 }
 
-async function makePlate(srcName, outName) {
-  const src = path.join(SRC, `${srcName}.png`);
-  const box = await findCardBox(src);
-  await sharp(src)
-    .extract(box)
-    .resize(PLATE_W, PLATE_H, { fit: 'fill' })
-    .png({ compressionLevel: 9, palette: true, quality: 92 })
-    .toFile(path.join(OUT, outName));
-  console.log('plate', outName, `${box.width}x${box.height}`);
-}
+/**
+ * The rule text, wrapped into its rail and centred.
+ *
+ * The type shrinks until the rendered text MEASURES inside the rail. Estimating
+ * from character counts was not good enough: SVG has no line breaking and no
+ * auto-fitting, so a rule whose line happened to run long spilled over the
+ * painted panel it is supposed to sit on. A rule you cannot read is a rule you
+ * cannot play around, so this measures the pixels instead of guessing.
+ */
+async function bodySvg(text, fill = '#f2e9ff') {
+  const railW = W * (TEXT_RAIL.x1 - TEXT_RAIL.x0);
+  const railH = H * (TEXT_RAIL.bottom - TEXT_RAIL.top);
+  const midY = (H * (TEXT_RAIL.top + TEXT_RAIL.bottom)) / 2;
 
-/** Keys a flat magenta emblem background away and writes a centred square icon. */
-async function makeIcon(name) {
-  const file = path.join(SRC, `icon-${name}.png`);
-  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width, height } = info;
-  const out = Buffer.alloc(data.length);
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    const magenta = Math.min(r, b) - g;
-    out[i] = r;
-    out[i + 1] = g;
-    out[i + 2] = b;
-    out[i + 3] = magenta > 60 ? 0 : magenta > 8 ? Math.round(255 * (1 - (magenta - 8) / 52)) : 255;
+  let best = null;
+  /**
+   * The longest rules (Goblin's Touch at 135 characters) only clear the rail if
+   * the text is allowed to use the panel's full inner height, not the narrower
+   * band used for short rules. Short rules keep the tighter, better-centred
+   * band; long ones grow into the space the panel actually has.
+   */
+  const tight = text.length > 95;
+  const usable = tight ? { x0: 0.085, x1: 0.915, top: 0.772, bottom: 0.95 } : TEXT_RAIL;
+  const usableW = W * (usable.x1 - usable.x0);
+  const usableMid = (H * (usable.top + usable.bottom)) / 2;
+
+  for (let step = 0; step < 9; step++) {
+    const px = Math.round(H * (tight ? 0.0275 : 0.0305) * (1 - step * 0.05));
+    const charsPerLine = Math.floor(usableW / (px * 0.5));
+    const lines = wrap(text, charsPerLine, 5);
+    const lineH = Math.round(px * 1.22);
+    const blockH = lineH * lines.length;
+    const first = usableMid - blockH / 2 + px * 0.82;
+    const svg =
+      `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">` +
+      lines
+        .map(
+          (line, i) =>
+            `<text x="${W / 2}" y="${Math.round(first + i * lineH)}" text-anchor="middle"` +
+            ` font-family="${FONT}" font-size="${px}" fill="${fill}">${esc(line)}</text>`,
+        )
+        .join('\n') +
+      '</svg>';
+
+    const png = await sharp(Buffer.from(svg)).png().toBuffer();
+    /**
+     * `trim` reports how far it cropped from each side as NEGATIVE offsets, so
+     * the ink's box in the original canvas is `-offset` to `-offset + size`.
+     * Reading those offsets as coordinates put every line 450px up the card and
+     * made the fit check agree with itself while the text spilled off the panel.
+     */
+    const { info } = await sharp(png).trim({ threshold: 10 }).toBuffer({ resolveWithObject: true });
+    const ink = {
+      left: -info.trimOffsetLeft,
+      top: -info.trimOffsetTop,
+      right: -info.trimOffsetLeft + info.width,
+      bottom: -info.trimOffsetTop + info.height,
+    };
+    best = svg;
+    const fits =
+      ink.left >= W * usable.x0 - 4 &&
+      ink.right <= W * usable.x1 + 4 &&
+      ink.top >= H * usable.top - 4 &&
+      ink.bottom <= H * usable.bottom + 4;
+    if (fits) return svg;
   }
-  await sharp(out, { raw: { width, height, channels: 4 } })
-    .trim({ threshold: 2 })
-    .resize(ICON, ICON, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png({ compressionLevel: 9 })
-    .toFile(path.join(OUT, `icon-${name}.png`));
-  console.log('icon', name);
+  // Never silently print a rule over the edge of its panel: a warning here is
+  // how the next too-long rule gets noticed, instead of at the table.
+  console.warn(`card art: rule text did not fit its panel — ${text.slice(0, 34)}…`);
+  return best;
 }
+
+/** Scalars are printed huge in the well, the way the number glyphs are. */
+async function glyphBuffer(file, box) {
+  return sharp(path.join(CARDS, file))
+    .resize(box.w, box.h, { fit: 'inside', withoutEnlargement: false })
+    .png()
+    .toBuffer();
+}
+
+/**
+ * A big printed numeral, for cards with no glyph art of their own.
+ *
+ * Drawn the way the supplied numbers are: cracked white stone, dark outline,
+ * a dark edge dropping away to the right.
+ */
+function numeralSvg(numeral) {
+  const box = { w: W * ART.w, h: H * ART.h };
+  // Two digits are wider than they are tall; fit the well, not the height.
+  const px = Math.round(Math.min(box.h * 0.86, (box.w * 0.92) / (numeral.length * 0.62)));
+  const cy = H * ART.top + box.h / 2;
+  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+    <text x="${W / 2 + 5}" y="${cy + px * 0.3 + 9}" text-anchor="middle" font-family="${FONT}"
+      font-size="${px}" font-weight="bold" fill="#2a0b3a" opacity="0.85">${esc(numeral)}</text>
+    <text x="${W / 2}" y="${cy + px * 0.3}" text-anchor="middle" font-family="${FONT}"
+      font-size="${px}" font-weight="bold" fill="#efe6ff" stroke="#1b0b2b"
+      stroke-width="${Math.round(px * 0.055)}" paint-order="stroke">${esc(numeral)}</text>
+  </svg>`;
+}
+
+async function buildFace({
+  face,
+  glyph,
+  numeral,
+  out,
+  title,
+  text,
+  titleRail,
+  titleOpts,
+  bodyFill,
+  chip,
+}) {
+  const base = await sharp(path.join(CARDS, face)).resize(W, H, { fit: 'fill' }).png().toBuffer();
+  const layers = [];
+
+  if (glyph) {
+    const g = await glyphBuffer(glyph, {
+      w: Math.round(W * ART.w),
+      h: Math.round(H * ART.h),
+    });
+    const meta = await sharp(g).metadata();
+    layers.push({
+      input: g,
+      left: Math.round((W - meta.width) / 2),
+      // sit the art in the well, a touch above centre so it clears the rails
+      top: Math.round(H * ART.top + (H * ART.h - meta.height) / 2),
+    });
+  }
+
+  const parts = [];
+  if (chip) parts.push(kindChipSvg(chip.label, chip.color));
+  if (numeral) parts.push(numeralSvg(numeral));
+  if (title) parts.push(titleSvg(title, titleRail ?? NAME_RAIL.mid, titleOpts));
+  if (text) parts.push(await bodySvg(text, bodyFill));
+  if (parts.length) {
+    layers.push({
+      input: Buffer.from(
+        `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${parts.join('\n')}</svg>`,
+      ),
+      left: 0,
+      top: 0,
+    });
+  }
+
+  await sharp(base)
+    .composite(layers)
+    .webp(WEBP)
+    .toFile(path.join(OUT, `${out}.webp`));
+}
+
+async function buildBack() {
+  await sharp(path.join(CARDS, 'shared/card-back.png'))
+    .resize(W, H, { fit: 'fill' })
+    .webp(WEBP)
+    .toFile(path.join(OUT, 'back.webp'));
+}
+
+/* ------------------------------------------------------------------ */
+/* Card tables — mirrored from shared/catalogue.ts                     */
+/* ------------------------------------------------------------------ */
+const COLORS = ['red', 'blue', 'green', 'yellow', 'black'];
+
+const ACTIONS = {
+  skip: { file: 'skip', name: 'Skip' },
+  reverse: { file: 'reverse', name: 'Reverse' },
+  draw2: { file: 'draw-two', name: 'Draw Two' },
+  swap: { file: 'swap-hands', name: 'Swap Hands' },
+  steal: { file: 'steal-one', name: 'Steal One' },
+};
+
+const CURSES = {
+  'color-prison': 'color-prison',
+  'action-lock': 'action-lock',
+  'heavy-toll': 'heavy-toll',
+  'open-book': 'open-book',
+  'number-lock': 'number-lock',
+  'color-freeze': 'color-freeze',
+  'dark-curse': 'dark-curse',
+  'goblins-touch': 'goblins-touch',
+  'action-tax': 'action-tax',
+  'reverse-tax': 'reverse-tax',
+  'compound-tax': 'compound-tax',
+  'mirror-curse': 'mirror-curse',
+  'the-leech': 'leech',
+  wanted: 'wanted',
+};
+
+const REWARDS = {
+  shield: 'shield',
+  'double-play': 'double-play',
+  'color-freedom': 'color-freedom',
+  'draw-guard': 'draw-guard',
+  'lucky-exit': 'lucky-exit',
+  'anti-theft': 'anti-theft',
+  oracle: 'oracle',
+};
+
+/**
+ * Shadow cards: the pack is "not simple recolours" in the rules, but it is in
+ * the art — the same faces drained to the black plate. Reusing the black
+ * glyphs keeps the reading identical (a Void 7 still looks like a 7) while the
+ * black body says it came from beyond the veil.
+ */
+const SHADOWS = {
+  'void-7': { face: 'numbers/black/7.png', title: 'VOID 7' },
+  'void-5': { face: 'numbers/black/5.png', title: 'VOID 5' },
+  'eclipse-zero': { face: 'numbers/black/0.png', title: 'Eclipse Zero' },
+  // 11 and 13 have no glyph in the pack: they are printed above nine, so they
+  // are typeset in the same cracked white rather than borrowing a 9 that would
+  // read as the wrong number at the table.
+  'void-11': { numeral: '11', title: 'VOID 11' },
+  'void-13': { numeral: '13', title: 'VOID 13' },
+  'shadow-skip': { face: 'actions/black/skip.png', title: 'SHADOW SKIP' },
+  'shadow-reverse': { face: 'actions/black/reverse.png', title: 'SHADOW REVERSE' },
+  'shadow-draw2': { face: 'actions/black/draw-two.png', title: 'SHADOW DRAW TWO' },
+  'shadow-steal': { face: 'actions/black/steal-one.png', title: 'SHADOW STEAL' },
+  'shadow-swap': { face: 'actions/black/swap-hands.png', title: 'SHADOW SWAP' },
+};
 
 async function main() {
   await fs.mkdir(OUT, { recursive: true });
-  const what = process.argv[2] ?? 'all';
-  if (what === 'recolour') {
-    // the generated blue card is the master plate; the other colours are hues
-    // target hues: red 356, green 118, yellow 46  (base plate is blue at 210)
-    await recolour('fb-blue', 'plate-red.png', 146, 1.15);
-    await recolour('fb-blue', 'plate-green.png', -92, 1.05);
-    await recolour('fb-blue', 'plate-yellow.png', -164, 1.2);
-    return;
+  const { RULE_DEFS, CHAOS_DEFS } = await import('../shared/catalogue.ts');
+
+  const jobs = [];
+
+  // numbers + actions, all five plates
+  for (const color of COLORS) {
+    for (let n = 0; n <= 9; n++) {
+      jobs.push({
+        face: `shared/number-face-${color}.png`,
+        glyph: `numbers/${color}/${n}.png`,
+        out: `num-${color}-${n}`,
+      });
+    }
+    for (const [action, def] of Object.entries(ACTIONS)) {
+      jobs.push({
+        face: `shared/action-face-${color}.png`,
+        glyph: `actions/${color}/${def.file}.png`,
+        out: `act-${color}-${action}`,
+        title: def.name,
+        titleRail: ACTION_RAIL.mid,
+      });
+    }
   }
-  if (what === 'icons' || what === 'all') {
-    const files = await fs.readdir(SRC);
-    const icons = files.filter((f) => f.startsWith('icon-')).map((f) => f.slice(5, -4));
-    for (const name of icons) await makeIcon(name);
+
+  // curses and rewards share a body each; the panel carries name + rule text
+  for (const [id, file] of Object.entries(CURSES)) {
+    jobs.push({
+      face: 'shared/curse-face.png',
+      glyph: `curses/${file}.png`,
+      out: `rule-${id}`,
+      title: RULE_DEFS[id].name,
+      text: RULE_DEFS[id].text,
+      chip: { label: 'CURSE', color: '#7a1f9e' },
+    });
   }
-  if (what === 'plates' || what === 'all') {
-    for (const c of PLATES) await makePlate(`plate-${c}`, `plate-${c}.png`);
-    await makePlate('back', 'back.png');
+  for (const [id, file] of Object.entries(REWARDS)) {
+    jobs.push({
+      face: 'shared/reward-face.png',
+      glyph: `rewards/${file}.png`,
+      out: `rule-${id}`,
+      title: RULE_DEFS[id].name,
+      text: RULE_DEFS[id].text,
+      chip: { label: 'REWARD', color: '#2f6b12' },
+    });
   }
+
+  // chaos has its own body and its own rail colours
+  for (const id of Object.keys(CHAOS_DEFS)) {
+    jobs.push({
+      face: 'shared/chaos-face.png',
+      glyph: `chaos/${id}.png`,
+      out: `chaos-${id}`,
+      title: CHAOS_DEFS[id].name,
+      text: CHAOS_DEFS[id].text,
+      titleOpts: { fill: '#fff6c9' },
+      bodyFill: '#ffe9b8',
+      chip: { label: 'CHAOS', color: '#8a1f4a' },
+    });
+  }
+
+  // the shadow pack, on the black plate
+  for (const [id, def] of Object.entries(SHADOWS)) {
+    jobs.push({
+      face: 'shared/number-face-black.png',
+      glyph: def.face,
+      numeral: def.numeral,
+      out: `shadow-${id}`,
+      title: def.title,
+      titleOpts: { fill: '#e6d4ff' },
+    });
+  }
+
+  let done = 0;
+  const CONCURRENCY = 6;
+  const queue = [...jobs];
+  await Promise.all(
+    Array.from({ length: CONCURRENCY }, async () => {
+      while (queue.length) {
+        const job = queue.shift();
+        await buildFace(job);
+        done++;
+      }
+    }),
+  );
+  await buildBack();
+
+  // Report, so a missing sheet shows up here and not at the table.
+  console.log(`card art: ${done} faces + 1 back → ${OUT} (${W}×${H} webp)`);
+  if (TIGHT.length) console.log('titles shrunk a long way:', TIGHT.join(', '));
 }
 
-main().catch((e) => {
-  console.error(e);
+main().catch((err) => {
+  console.error(err);
   process.exit(1);
 });

@@ -136,7 +136,11 @@ connection error. To use a real server from Pages, deploy the Node server
 - Slide-in event notifications, shatter FX for Effect Breakdown, dimensional wash for
   Dark Curse, green wave for Goblin's Touch.
 - Synthesised WebAudio cartoon SFX (no background music), with an on/off toggle and volume.
-- Illustrated cards: generated card plates and emblems live in `public/card-art/`; `scripts/build-card-art.mjs` crops/recolours the raw renders in `card-art-src/`.
+- Illustrated cards: the artwork lives in `cards/` — one sheet per family (`shared/*-face.png`, the two
+  text-rail overlays, `action-nameplate.png`, `card-back.png`) plus a glyph for every number, action,
+  curse, reward and chaos card. `node scripts/build-card-art.mjs` bakes those into one finished face per
+  card in `src/assets/card-art/*.webp` — glyph, name and rule text already typeset. Re-run it after
+  changing anything in `cards/`; the app only ever imports the baked output.
 - Smooth gradient backgrounds with faint radiating lines — no scenery.
 - Player portraits are the player's own uploaded picture (no built-in avatar gallery).
 - Full How to Play (11 illustrated sections) and Settings.

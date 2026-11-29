@@ -138,11 +138,17 @@ describe('UI smoke tests', () => {
       </div>,
     );
     expect(container.querySelectorAll('.card').length).toBe(deck.length);
-    // every card shows a name or number
+    // Every card has a face. The name and number are painted into the image now
+    // rather than printed as DOM text, so "not blank" means "has its art".
     const empty = Array.from(container.querySelectorAll('.card')).filter(
-      (c) => (c.textContent ?? '').trim().length === 0,
+      (c) => !c.querySelector('img.card-art'),
     );
     expect(empty.length).toBe(0);
+    // ...and the card still names itself for screen readers and tooltips.
+    const untitled = Array.from(container.querySelectorAll('.card')).filter(
+      (c) => !(c.getAttribute('title') ?? '').trim(),
+    );
+    expect(untitled.length).toBe(0);
     cleanup();
   });
 
