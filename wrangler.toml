@@ -1,14 +1,25 @@
 # Cloudflare Pages.
 #
-#   Build command:        npm run build:pages
-#   Build output dir:     dist
+# Cloudflare reads this file during a Pages build. Without a [build] command it
+# prints "No build command specified. Skipping build step." and then fails with
+# "Output directory dist not found" — the build never ran. A comment is not
+# configuration; the command has to be here.
 #
-# These two values must match the Cloudflare dashboard. Publishing the
-# repository root instead of dist/ is what serves the raw source tree and
-# produces a blank page ("Failed to fetch .../src/main.tsx").
-#
-# build:pages runs scripts/check-dist.mjs after the build, so a deploy that
-# would ship raw sources fails instead of going live.
+# build:pages = vite build + scripts/check-dist.mjs, which fails the deploy if
+# the output is not a real build (the white-screen condition).
 name = "rulebreakers"
-pages_build_output_dir = "dist"
 compatibility_date = "2025-11-01"
+# Where the build writes. Cloudflare validates this directory after the build;
+# with no [build] command it does not exist and the deploy fails.
+pages_build_output_dir = "dist"
+
+[build]
+command = "npm run build:pages"
+
+[build.environment]
+# Static hosting: no Socket.IO server, so the client runs the engine in-browser.
+VITE_LOCAL_MODE = "1"
+# Pin Node 22: several lockfile packages require >=22 and the default image
+# is older, which makes npm ci fail before the build starts.
+NODE_VERSION = "22"
+
