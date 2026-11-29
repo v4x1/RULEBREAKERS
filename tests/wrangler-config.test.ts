@@ -1,10 +1,12 @@
 /**
- * Cloudflare reads wrangler.toml during a Pages build.
+ * Cloudflare Pages configuration must be *valid*, not merely present.
  *
- * The deploy failure was: "No build command specified. Skipping build step."
- * followed by "Output directory dist not found" — the build never ran, because
- * the command existed only as a TOML comment. These assertions keep the build
- * configuration real and wired to an actual npm script.
+ * A [build] section here makes Wrangler reject the whole file:
+ *
+ *     Configuration file for Pages projects does not support "build"
+ *
+ * which fails the deploy before anything is built. The build command belongs
+ * in the Pages dashboard; this file only names the project and the output.
  */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
@@ -22,34 +24,25 @@ const effective = toml
   .filter((line) => !line.trim().startsWith('#'))
   .join('\n');
 
-describe('wrangler.toml pages build', () => {
-  it('declares a real [build] command, not a comment', () => {
-    expect(effective).toMatch(/\[build\]/);
-    const m = effective.match(/command\s*=\s*"([^"]+)"/);
-    expect(m, 'no build command in wrangler.toml — Cloudflare will skip the build').toBeTruthy();
-    expect(m![1]).toBe('npm run build:pages');
+describe('wrangler.toml for Cloudflare Pages', () => {
+  it('does not declare a [build] section (Pages rejects the file if it does)', () => {
+    expect(effective).not.toMatch(/^\s*\[build/m);
+    expect(effective).not.toMatch(/^\s*command\s*=/m);
   });
 
-  it('points the build command at a script that exists', () => {
-    const script = 'build:pages';
-    expect(pkg.scripts[script]).toBeTruthy();
-    // The script must actually produce a build, and verify it.
-    expect(pkg.scripts[script]).toContain('vite build');
-    expect(pkg.scripts[script]).toContain('check-dist');
-  });
-
-  it('publishes dist and pins Node 22', () => {
+  it('publishes dist', () => {
     expect(effective).toMatch(/pages_build_output_dir\s*=\s*"dist"/);
-    expect(effective).toMatch(/NODE_VERSION\s*=\s*"22"/);
   });
 
   it('bakes in local mode, since static hosting has no game server', () => {
-    expect(effective).toMatch(/VITE_LOCAL_MODE\s*=\s*"1"/);
+    // Cloudflare cannot be told to set build env vars from this file, so the
+    // script itself must carry the flag.
+    expect(pkg.scripts['build:pages']).toContain('VITE_LOCAL_MODE=1');
+    expect(pkg.scripts['build:cloudflare']).toContain('VITE_LOCAL_MODE=1');
   });
 
-  it('keeps .nvmrc in step with the pinned Node version', () => {
-    const pinned = effective.match(/NODE_VERSION\s*=\s*"(\d+)"/)![1];
-    const nvmrc = fs.readFileSync(path.join(root, '.nvmrc'), 'utf8').trim();
-    expect(nvmrc).toBe(pinned);
+  it('points the build script at a real build plus the output check', () => {
+    expect(pkg.scripts['build:pages']).toContain('vite build');
+    expect(pkg.scripts['build:pages']).toContain('check-dist');
   });
 });
