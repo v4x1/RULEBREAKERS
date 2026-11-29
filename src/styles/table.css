@@ -444,16 +444,6 @@
   pointer-events: auto;
 }
 
-.my-hand {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  min-height: 150px;
-  padding-top: 18px;
-  position: relative;
-  min-width: 0;
-}
-
 .hand-rail {
   display: flex;
   justify-content: center;
@@ -1246,40 +1236,56 @@
   padding: 8px 12px 0;
 }
 
+/* An open field. Seats are placed around it by percentage, the deck sits in
+   the middle, and nothing is boxed into columns: a card table is something you
+   sit around, not a dashboard with panels beside it. */
 .table-wrap {
   position: relative;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1320px;
   height: 100%;
   max-height: 100%;
-  display: grid;
-  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) minmax(170px, 240px);
-  grid-template-areas: 'opponents center effects';
-  align-items: center;
-  gap: 16px;
   box-sizing: border-box;
+}
+.table-wrap > .table-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+/* The corner, not the ring band: seats occupy the top arc and the left/right
+   edges, so the effect zone lives below them where nothing collides. */
+.table-wrap > .area-B {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 206px;
+  max-height: 46%;
 }
 
 /* ---------------------------------------------------- opponents column */
-.opponents {
-  grid-area: opponents;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  min-height: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  scrollbar-width: thin;
+/* The ring: seats positioned by inline left/top, centred on their anchor. */
+.seats-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .opponent {
-  padding: 8px 9px 9px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  width: 168px;
+  padding: 7px 8px 8px;
   border-radius: 16px;
   border: 3px solid rgba(20, 9, 34, 0.7);
-  background: linear-gradient(180deg, rgba(58, 33, 88, 0.92), rgba(30, 15, 48, 0.92));
+  background: linear-gradient(180deg, rgba(58, 33, 88, 0.94), rgba(30, 15, 48, 0.94));
   box-shadow: 0 5px 0 rgba(0, 0, 0, 0.32);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.3s var(--ease-bounce);
+  z-index: 4;
+}
+.opponent.is-turn {
+  z-index: 6;
+  transform: translate(-50%, -50%) scale(1.06);
 }
 .opponent.is-turn {
   border-color: var(--lime);
@@ -1324,8 +1330,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 68px;
-  margin-top: 6px;
+  height: 62px;
+  margin-top: 5px;
 }
 .opponent-hand .card-back {
   transform-origin: 50% 90%;
@@ -1350,14 +1356,8 @@
 
 /* ------------------------------------------------------ centre: piles */
 .game-screen .table-center {
-  grid-area: center;
-  position: relative;
-  left: auto;
-  top: auto;
-  transform: none;
-  align-self: center;
-  justify-self: center;
   display: block;
+  z-index: 5;
 }
 .table-center::before {
   content: '';
@@ -1391,12 +1391,10 @@
 
 /* --------------------------------------------------- side: effect zone */
 .area-B {
-  grid-area: effects;
-  align-self: center;
-  width: 100%;
-  max-height: 100%;
+  max-height: 74%;
   overflow-y: auto;
   scrollbar-width: thin;
+  z-index: 3;
 }
 .effect-count {
   color: var(--lime);
@@ -1460,11 +1458,14 @@
   pointer-events: auto;
 }
 
+/* Hand centred under the deck, with the break rail tucked beside it: the three
+   things a player reads every turn should be within one glance, not spread to
+   the corners of a wide screen. */
 .hand-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 186px;
-  align-items: end;
-  gap: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
   width: 100%;
   max-width: 1320px;
   box-sizing: border-box;
@@ -1572,9 +1573,11 @@
 
 /* ----------------------------------------------------------- small screens */
 @media (max-width: 1040px) {
-  .table-wrap {
-    grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) minmax(150px, 190px);
-    gap: 10px;
+  .opponent {
+    width: 132px;
+  }
+  .area-B {
+    width: 160px;
   }
   .hand-row {
     grid-template-columns: minmax(0, 1fr) 150px;

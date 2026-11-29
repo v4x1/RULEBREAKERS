@@ -60,21 +60,73 @@ describe('game table layout', () => {
     expect(fanCards.length).toBeGreaterThan(0);
   });
 
-  it('keeps the table a 3-area grid with the hand row below it', () => {
+  it('places every opponent around the table, not in a column', () => {
     const { container } = renderGame();
-    const wrap = container.querySelector('.table-wrap')!;
-    // Exactly one child per grid area: a stray sibling would land in an
-    // implicit track and push the layout around, as it did when the HUD grid
-    // and the markup disagreed.
-    for (const sel of ['.opponents', '.table-center', '.area-B']) {
-      expect({ sel, n: wrap.querySelectorAll(`:scope > ${sel}`).length }).toEqual({ sel, n: 1 });
-    }
-    expect(wrap.querySelectorAll(':scope > *').length).toBe(3);
+    const ring = container.querySelector('.seats-ring');
+    expect(ring).toBeTruthy();
 
-    // The HUD is one column: the hand row is a direct child and nothing else
-    // is expected to sit beside it.
+    const seats = [...container.querySelectorAll('.seats-ring .opponent')];
+    expect(seats.length).toBeGreaterThan(0);
+    // Each seat is positioned on the ring, and none shares a spot with another.
+    const positions = seats.map((el) => {
+      const style = (el as HTMLElement).style;
+      expect(style.left).toMatch(/%$/);
+      expect(style.top).toMatch(/%$/);
+      return `${style.left},${style.top}`;
+    });
+    expect(new Set(positions).size).toBe(positions.length);
+
+    // And they sit above the deck: the bottom edge belongs to your own hand.
+    for (const el of seats) {
+      expect(parseFloat((el as HTMLElement).style.top)).toBeLessThan(80);
+    }
+
     const hud = container.querySelector('.game-hud')!;
     expect(hud.querySelector(':scope > .hand-row')).toBeTruthy();
+  });
+
+  it('seats turn order around the table, starting on your left', () => {
+    const three = mockGame({
+      players: [
+        { id: 'me', name: 'Me', avatar: { kind: 'none' }, connected: true, isBot: false, isHost: true, ready: true, seat: 0, handCount: 5, finished: false, isTurn: false, affectedBy: [] },
+        { id: 'a', name: 'A', avatar: { kind: 'none' }, connected: true, isBot: true, isHost: false, ready: true, seat: 1, handCount: 4, finished: false, isTurn: false, affectedBy: [] },
+        { id: 'b', name: 'B', avatar: { kind: 'none' }, connected: true, isBot: true, isHost: false, ready: true, seat: 2, handCount: 4, finished: false, isTurn: false, affectedBy: [] },
+      ],
+    } as never);
+    const { container } = renderGame(three);
+    const seats = [...container.querySelectorAll('.seats-ring .opponent')] as HTMLElement[];
+    expect(seats.length).toBe(2);
+
+    const left = parseFloat(seats[0].style.left);
+    const right = parseFloat(seats[1].style.left);
+    // The player after you sits on YOUR LEFT, and the next one opposite.
+    expect(seats[0].textContent).toContain('A');
+    expect(left).toBeLessThan(50);
+    expect(right).toBeGreaterThan(50);
+  });
+
+  it('never stacks two seats on top of each other as the table fills', () => {
+    for (const count of [2, 3, 4, 6, 8]) {
+      const players = Array.from({ length: count }, (_, i) => ({
+        id: i === 0 ? 'me' : `p${i}`,
+        name: i === 0 ? 'Me' : `P${i}`,
+        avatar: { kind: 'none' },
+        connected: true,
+        isBot: i !== 0,
+        isHost: i === 0,
+        ready: true,
+        seat: i,
+        handCount: 4,
+        finished: false,
+        isTurn: false,
+        affectedBy: [],
+      }));
+      const { container, unmount } = renderGame(mockGame({ players } as never));
+      const seats = [...container.querySelectorAll('.seats-ring .opponent')] as HTMLElement[];
+      const spots = seats.map((el) => `${el.style.left}|${el.style.top}`);
+      expect({ count, unique: new Set(spots).size }).toEqual({ count, unique: seats.length });
+      unmount();
+    }
   });
 
   it('paints every card with its illustrated face', () => {
