@@ -6,3 +6,12 @@
 # Hashed build output is immutable.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The tab icon has no content hash, so a long cache would pin an old logo in
+# people's browsers. A day is plenty, and it must revalidate after that.
+/favicon.ico
+  Cache-Control: public, max-age=86400, must-revalidate
+/icon-*.png
+  Cache-Control: public, max-age=86400, must-revalidate
+/site.webmanifest
+  Cache-Control: public, max-age=3600, must-revalidate
