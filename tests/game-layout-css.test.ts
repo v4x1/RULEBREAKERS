@@ -49,6 +49,35 @@ describe('match screen cascade', () => {
     expect(wrap).toMatch(/grid-template-areas:\s*'opponents center effects'/);
   });
 
+  it('calls every hook before any early return', () => {
+    // React #300 in production ("Something broke — fitting, really") was exactly
+    // this: a useMemo added below `if (!game) return null`, so the hook count
+    // changed between renders and the screen crashed after the first frame.
+    const src = readFileSync(path.resolve(__dirname, '../src/screens/GameScreen.tsx'), 'utf8');
+    // Scope to GameScreen: other components in the file have their own rules.
+    const start = src.indexOf('export function GameScreen(');
+    const body = src.slice(start, src.indexOf('\nfunction RuleBadge', start) + 1 || undefined);
+    const lines = body.split('\n');
+    const firstReturn = lines.findIndex((l) => /^\s+if \(!game\) return null;/.test(l));
+    expect(firstReturn).toBeGreaterThan(-1);
+    const hookAfterReturn = lines
+      .slice(firstReturn)
+      .map((l, i) => ({ line: l.trim(), n: firstReturn + i + 1 }))
+      .filter(({ line }) => /use(State|Effect|Memo|Callback|Ref|Reducer|Context)\s*[(<]/.test(line));
+    expect(hookAfterReturn).toEqual([]);
+  });
+
+  it('keeps effect overlays in the top corner, never over the table', () => {
+    // A full-screen wash hid the hand at the exact moment it changed, so the
+    // player could not see what the Curse did.
+    for (const sel of ['.dark-wash', '.goblin-wave', '.shatter-fx']) {
+      const [rule] = rulesFor(sel);
+      expect({ sel, present: !!rule }).toEqual({ sel, present: true });
+      expect({ sel, fills: /inset:\s*0/.test(rule) }).toEqual({ sel, fills: false });
+      expect({ sel, corner: /top:\s*\d+px/.test(rule) }).toEqual({ sel, corner: true });
+    }
+  });
+
   it('never leaves a rule for an element the markup no longer has', () => {
     const markup = readFileSync(path.resolve(__dirname, '../src/screens/GameScreen.tsx'), 'utf8');
     for (const cls of ['seat-fan', 'seats', 'area-A::after', 'area-B::before']) {

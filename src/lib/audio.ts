@@ -1,7 +1,24 @@
 /**
- * Tiny WebAudio sound engine: synthesised cartoon blips, no asset downloads.
- * Respects the settings volumes; created lazily after a user gesture.
+ * Sound engine.
+ *
+ * Card sounds are the real recorded samples from /sfx; everything else is
+ * synthesised so the bundle stays small. Volumes respect the settings page and
+ * nothing plays before a user gesture.
  */
+import cardFlip from '../../sfx/card-flip.mp3?url';
+import cardSwap from '../../sfx/card-swap.mp3?url';
+import cardDeclined from '../../sfx/card-declined.mp3?url';
+import cardShuffle from '../../sfx/card-shuffle.mp3?url';
+
+/** Recorded samples, keyed by the sound that should use them. */
+const SAMPLES: Partial<Record<SfxName, string>> = {
+  card: cardFlip,
+  draw: cardShuffle,
+  start: cardShuffle,
+  swap: cardSwap,
+  declined: cardDeclined,
+  error: cardDeclined,
+};
 type SfxName =
   | 'click'
   | 'hover'
@@ -13,9 +30,14 @@ type SfxName =
   | 'break'
   | 'win'
   | 'error'
-  | 'start';
+  | 'start'
+  | 'swap'
+  | 'declined';
 
 class AudioEngine {
+  /** Decoded samples, so a card flip never waits on the network. */
+  private buffers = new Map<SfxName, AudioBuffer>();
+  private loading = new Set<SfxName>();
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfxGain: GainNode | null = null;
@@ -48,6 +70,41 @@ class AudioEngine {
     if (this.ctx?.state === 'suspended') void this.ctx.resume();
   }
 
+  /** Load one sample into the context, once. Safe to call repeatedly. */
+  private loadSample(name: SfxName) {
+    const url = SAMPLES[name];
+    if (!url || !this.ctx || this.buffers.has(name) || this.loading.has(name)) return;
+    this.loading.add(name);
+    void fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((data) => this.ctx!.decodeAudioData(data))
+      .then((buf) => this.buffers.set(name, buf))
+      .catch(() => {
+        /* a missing sample must never break the game */
+      })
+      .finally(() => this.loading.delete(name));
+  }
+
+  /** Warm the samples up so the first card played is not silent. */
+  preload() {
+    this.ensure();
+    for (const name of Object.keys(SAMPLES) as SfxName[]) this.loadSample(name);
+  }
+
+  private playSample(name: SfxName): boolean {
+    const buf = this.buffers.get(name);
+    if (!buf || !this.ctx || !this.sfxGain) {
+      // Not decoded yet: start loading and fall back to the synth this once.
+      this.loadSample(name);
+      return false;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.sfxGain);
+    src.start();
+    return true;
+  }
+
   private blip(
     freq: number,
     dur: number,
@@ -75,6 +132,9 @@ class AudioEngine {
   play(name: SfxName) {
     this.ensure();
     if (!this.settings.sfx) return;
+    // A recorded sample wins when we have one; the synth covers the moment
+    // before it finishes decoding, and any sound with no sample.
+    if (this.playSample(name)) return;
     switch (name) {
       case 'click':
         this.blip(520, 0.09, 'triangle', 0.22, 720);

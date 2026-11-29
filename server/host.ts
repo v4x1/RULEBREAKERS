@@ -131,9 +131,25 @@ export class GameHost {
     this.transport.emitToRoom(room.code, 'lobby:state', this.manager.lobbyState(room));
   }
 
-  private scheduleBot(room: Room, delay = 900) {
+  /**
+   * How long a bot "thinks".
+   *
+   * A machine answering in 40ms does not read as an opponent, it reads as a
+   * glitch — you cannot tell whether it even considered the card. Bots now
+   * pause roughly as long as a person scanning their hand, varied per turn so
+   * the table does not tick like a metronome.
+   */
+  private botThinkMs(room: Room): number {
+    const players = room.players.filter((p) => !p.isBot).length;
+    // More humans at the table means a longer, more watchable beat.
+    const base = 900 + players * 180;
+    const jitter = Math.random() * 700;
+    return Math.round(base + jitter);
+  }
+
+  private scheduleBot(room: Room, delay?: number) {
     if (!room.engine) return;
-    this.setTimer(`bot:${room.code}`, () => this.stepBots(room), delay);
+    this.setTimer(`bot:${room.code}`, () => this.stepBots(room), delay ?? this.botThinkMs(room));
   }
 
   private stepBots(room: Room) {
@@ -156,7 +172,7 @@ export class GameHost {
       if (rp.isBot) {
         engine.botTurn(turnId);
         this.pushState(room);
-        return this.scheduleBot(room, 1100);
+        return this.scheduleBot(room);
       }
       this.pushState(room);
     } catch (err) {
@@ -215,7 +231,7 @@ export class GameHost {
           if (st) st.isBot = true;
         }
         this.pushState(room);
-        this.scheduleBot(room, 300);
+        this.scheduleBot(room, 700);
       },
       120_000,
     );
@@ -356,7 +372,7 @@ export class GameHost {
       this.transport.emitToRoom(room.code, 'game:began', { code: room.code });
       this.pushLobby(room);
       this.pushState(room);
-      this.scheduleBot(room, 1400);
+      this.scheduleBot(room);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
@@ -420,7 +436,7 @@ export class GameHost {
       }
       if (!result.ok) return { ok: false, error: result.error };
       this.pushState(room);
-      this.scheduleBot(room, 1000);
+      this.scheduleBot(room);
       return { ok: true };
     } catch (e) {
       if (e instanceof GameError) return { ok: false, error: e.code };
@@ -534,7 +550,7 @@ export class GameHost {
     for (const room of this.manager.rooms.values()) {
       if (room.engine) this.pushState(room);
       this.pushLobby(room);
-      if (room.engine && room.engine.state.phase === 'playing') this.scheduleBot(room, 400);
+      if (room.engine && room.engine.state.phase === 'playing') this.scheduleBot(room, 800);
     }
   }
 

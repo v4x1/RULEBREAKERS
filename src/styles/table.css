@@ -765,15 +765,35 @@
   animation: shatter 0.9s var(--ease-out) forwards !important;
 }
 
-/* dark curse screen wash */
+/* Effects land in the top-left corner rather than washing the whole screen:
+   a player must still be able to read the table when a Curse fires. */
 .dark-wash {
   position: fixed;
-  inset: 0;
+  top: 12px;
+  left: 12px;
+  width: 232px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
   pointer-events: none;
   z-index: 700;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(120, 40, 200, 0.32), rgba(6, 2, 12, 0.96) 72%);
-  animation: dark-spread 1.6s var(--ease-out) forwards;
+  background: linear-gradient(180deg, #3b1d63, #160a26);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.4), 0 0 22px rgba(120, 40, 200, 0.5);
+  animation: fx-toast 2s var(--ease-out) forwards;
+}
+.dark-wash::before {
+  content: 'DARK CURSE';
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #c9a6ff;
+  margin-bottom: 3px;
+}
+.dark-wash::after {
+  content: 'Black cards are live.';
+  font-size: 11px;
+  color: var(--cream);
 }
 @keyframes dark-spread {
   0% {
@@ -792,11 +812,50 @@
 /* goblin wave */
 .goblin-wave {
   position: fixed;
-  inset: 0;
+  top: 12px;
+  left: 12px;
+  width: 232px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
   z-index: 690;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 55%, rgba(120, 255, 140, 0.5), rgba(60, 220, 110, 0.22) 34%, transparent 62%);
-  animation: wave-spread 1.5s var(--ease-out) forwards;
+  background: linear-gradient(180deg, #235c33, #0f2a18);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.4), 0 0 22px rgba(60, 220, 110, 0.5);
+  animation: fx-toast 2s var(--ease-out) forwards;
+}
+.goblin-wave::before {
+  content: "GOBLIN'S TOUCH";
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--lime);
+  margin-bottom: 3px;
+}
+.goblin-wave::after {
+  content: 'Coloured hands turn GREEN.';
+  font-size: 11px;
+  color: var(--cream);
+}
+
+/* One shared entrance for corner effects. */
+@keyframes fx-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-14px, -8px) scale(0.92);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -6px) scale(0.98);
+  }
 }
 @keyframes wave-spread {
   0% {
@@ -903,11 +962,18 @@
 /* effect breakdown shards */
 .shatter-fx {
   position: fixed;
-  inset: 0;
+  top: 12px;
+  left: 12px;
   z-index: 710;
   pointer-events: none;
-  display: grid;
-  place-items: center;
+  width: 232px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #5c1d2a, #260a12);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.4), 0 0 22px rgba(255, 63, 108, 0.5);
+  animation: fx-toast 2s var(--ease-out) forwards;
+  overflow: hidden;
 }
 .shatter-core {
   font-size: 30px;

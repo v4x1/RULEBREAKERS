@@ -74,6 +74,28 @@ export function GameScreen() {
     return ordered.filter((p) => p.id !== game.youId);
   }, [game?.players, game?.youId]);
 
+  /** Side cards already played this match, shown as a stack in the pillar. */
+  const effectPiles = useMemo(() => {
+    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
+    if (!game) return [];
+    for (const rule of game.rules) {
+      const def = RULE_DEFS[rule.ruleId];
+      if (seen.has(def.name)) continue;
+      seen.set(def.name, {
+        uid: rule.uid,
+        name: def.name,
+        icon: def.icon,
+        kind: 'curse',
+      });
+    }
+    for (const ev of game.log) {
+      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
+      if (!c || seen.has(c.name)) continue;
+      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
+    }
+    return [...seen.values()].slice(-4);
+  }, [game]);
+
   const handlePlay = useCallback(
     async (card: Card) => {
       if (!game || !canPlay[card.uid]) return;
@@ -95,12 +117,20 @@ export function GameScreen() {
         return;
       }
       setSelected(null);
-      audio.play(def.category === 'rule' ? 'curse' : def.category === 'chaos' ? 'chaos' : 'card');
+      audio.play(
+        def.category === 'rule'
+          ? 'curse'
+          : def.category === 'chaos'
+            ? 'chaos'
+            : def.action === 'swap' || def.action === 'steal'
+              ? 'swap'
+              : 'card',
+      );
       const res = await act({ type: 'play', cardUid: card.uid });
       if (!res.ok && res.error) {
         setShake(true);
         window.setTimeout(() => setShake(false), 400);
-        audio.play('error');
+        audio.play('declined');
         pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
       }
     },
@@ -141,27 +171,6 @@ export function GameScreen() {
   };
   const mainHand = game.youHand.filter((c) => !isSideCard(c));
   const sideHand = game.youHand.filter(isSideCard);
-
-  /** Side cards already played this match, shown as a stack in the pillar. */
-  const effectPiles = useMemo(() => {
-    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
-    for (const rule of game?.rules ?? []) {
-      const def = RULE_DEFS[rule.ruleId];
-      if (seen.has(def.name)) continue;
-      seen.set(def.name, {
-        uid: rule.uid,
-        name: def.name,
-        icon: def.icon,
-        kind: 'curse',
-      });
-    }
-    for (const ev of game?.log ?? []) {
-      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
-      if (!c || seen.has(c.name)) continue;
-      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
-    }
-    return [...seen.values()].slice(-4);
-  }, [game?.rules, game?.log]);
 
   const targetCandidates = game.players.filter(
     (p) => p.id !== game.youId && !p.finished,
