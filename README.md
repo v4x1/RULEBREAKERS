@@ -39,34 +39,28 @@ the workflow overrides it with `BASE_PATH=/<repo>/` for the project site.
 
 ### Cloudflare Pages
 
-`wrangler.toml` configures the build, so no dashboard settings are required:
+Two values must be set in the Pages project (dashboard → Settings → Build), and
+they are **not** configurable from `wrangler.toml`:
 
-```toml
-[build]
-command = "npm run build:pages"
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build:pages` |
+| Build output directory | `dist` |
 
-[build.environment]
-VITE_LOCAL_MODE = "1"
-NODE_VERSION = "22"
+`wrangler.toml` deliberately contains **no `[build]` section**. Cloudflare Pages
+rejects the entire file if one is present:
+
+```
+ERROR Configuration file for Pages projects does not support "build"
 ```
 
-Cloudflare reads this file during a Pages build. With no `[build]` command it
-prints *"No build command specified. Skipping build step."* and then fails with
-*"Output directory dist not found"* — the build never ran. A comment is not
-configuration.
+so the file only names the project, pins `compatibility_date`, sets
+`pages_build_output_dir` and declares `[vars]`.
 
-Node 22 matters: several dependencies in the lockfile declare `>=22`, and
-Cloudflare's default image is older, so `npm ci` can fail before the build
-starts.
-
-Publishing the repository root instead of `dist` serves the raw source tree, so
-the browser requests `/src/main.tsx` and cannot run it — a blank page. The
-`index.html` boot guard names that failure when it happens, and
-`scripts/check-dist.mjs` (run by `build:pages`) fails the deploy instead of
-shipping it. `public/_redirects` gives the SPA fallback and
-`public/_headers` caches hashed assets immutably, so a Cloudflare deploy needs no
-extra configuration. Set `VITE_LOCAL_MODE=1` for browser-hosted play, or
-`VITE_SERVER_URL` to use a real game server.
+`build:pages` runs `vite build` with `VITE_LOCAL_MODE=1` (static hosting has no
+game server, so the engine runs in the browser) followed by
+`scripts/check-dist.mjs`, which fails the deploy if the output is not a real
+build — the white-screen condition.
 
 ### Two modes, one game
 

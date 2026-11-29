@@ -1,25 +1,23 @@
-# Cloudflare Pages.
+# Cloudflare Pages configuration.
 #
-# Cloudflare reads this file during a Pages build. Without a [build] command it
-# prints "No build command specified. Skipping build step." and then fails with
-# "Output directory dist not found" — the build never ran. A comment is not
-# configuration; the command has to be here.
+# IMPORTANT: Pages does NOT support a [build] section here. Wrangler rejects the
+# whole file with:
 #
-# build:pages = vite build + scripts/check-dist.mjs, which fails the deploy if
-# the output is not a real build (the white-screen condition).
+#     Configuration file for Pages projects does not support "build"
+#
+# The build command is a dashboard value (Settings -> Build), not a file value:
+#
+#     Build command:         npm run build:pages
+#     Build output dir:      dist
+#
+# `npm run build:pages` also runs scripts/check-dist.mjs, which fails the deploy
+# if the output is not a real build (the white-screen condition).
 name = "rulebreakers"
 compatibility_date = "2025-11-01"
-# Where the build writes. Cloudflare validates this directory after the build;
-# with no [build] command it does not exist and the deploy fails.
+# Where the build writes. Wrangler validates this directory after the build.
 pages_build_output_dir = "dist"
 
-[build]
-command = "npm run build:pages"
-
-[build.environment]
-# Static hosting: no Socket.IO server, so the client runs the engine in-browser.
+[vars]
+# Static hosting: there is no Socket.IO server, so the client runs the game
+# engine in-browser. Also set in the dashboard, which is what the build reads.
 VITE_LOCAL_MODE = "1"
-# Pin Node 22: several lockfile packages require >=22 and the default image
-# is older, which makes npm ci fail before the build starts.
-NODE_VERSION = "22"
-
