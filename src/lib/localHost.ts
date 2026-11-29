@@ -34,17 +34,12 @@ export class LocalHost {
   private listeners = new Map<string, Set<Listener>>();
   private host: GameHost;
   private clientId: string;
-  /** Set by PeerHost on the leader tab: forwards a message to a specific tab. */
-  private route: ((clientId: string, event: string, payload: unknown) => void) | null = null;
-
-  /** Register a router for messages addressed to another tab's client. */
-  setRoute(fn: ((clientId: string, event: string, payload: unknown) => void) | null) {
-    this.route = fn;
-  }
   private flushing = false;
   private flushScheduled = false;
   private pending: Array<{ event: string; payload: unknown; to: string | null }> = [];
   private isConnected = false;
+  /** Set by PeerHost on the leader tab: forwards a message to a specific tab. */
+  private route: ((clientId: string, event: string, payload: unknown) => void) | null = null;
 
   constructor(clientId: string = DEFAULT_CLIENT_ID) {
     this.clientId = clientId;
@@ -52,11 +47,26 @@ export class LocalHost {
       id: clientId,
       // Keep the addressed client so the leader can route each player's
       // private state to the tab that owns it.
-      emitTo: (clientId, event, payload) => this.deliver(event, payload, clientId),
+      emitTo: (target, event, payload) => this.deliver(event, payload, target),
       emitToRoom: (_roomCode, event, payload) => this.deliver(event, payload, null),
       now: () => Date.now(),
     };
     this.host = new GameHost(transport);
+  }
+
+  /** Register a router for messages addressed to another tab's client. */
+  setRoute(fn: ((clientId: string, event: string, payload: unknown) => void) | null) {
+    this.route = fn;
+  }
+
+  /** Snapshot the authoritative tables so another tab can take over. */
+  exportState(): unknown {
+    return this.host.exportState();
+  }
+
+  /** Adopt tables exported by a departing authority and keep playing. */
+  importState(snapshot: unknown) {
+    this.host.importState(snapshot);
   }
 
   // -------------------------------------------------------- socket surface
