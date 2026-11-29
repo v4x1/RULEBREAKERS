@@ -209,17 +209,14 @@
 .draw-pile {
   cursor: pointer;
   position: relative;
-  transition: transform 0.2s var(--ease-bounce);
-}
-.draw-pile:hover {
-  transform: translateY(-6px) scale(1.04);
+  /* The pile answers the pointer with its cursor only. It used to lift and
+     grow on hover, which read as "this is being played" when nothing had been
+     clicked — and put a `transition: transform` on the pile that any state
+     change could ride. No transform, no transition. */
 }
 .draw-pile.disabled {
   cursor: not-allowed;
   filter: grayscale(0.6) brightness(0.7);
-}
-.draw-pile.disabled:hover {
-  transform: none;
 }
 
 .draw-stack {
@@ -1431,13 +1428,9 @@
 .reveal-slot.is-open .reveal-face {
   transform: rotateY(0deg);
 }
-/* Hovering: a card is being read. */
-.opponent-hand .card-back.is-hover {
-  box-shadow:
-    0 8px 0 rgba(0, 0, 0, 0.35),
-    0 14px 22px rgba(0, 0, 0, 0.5),
-    0 0 0 3px rgba(217, 197, 255, 0.75);
-}
+/* Pointing at an opponent's card changes nothing on screen either. The lift
+   and the ring both read as a play across the table; only a held card (the
+   committed choice) marks itself. */
 /* Holding: this is the card they are about to play. Louder, and it carries a
    lime ring, so a committed choice reads at a glance. */
 .opponent-hand .card-back.is-holding {
@@ -1447,10 +1440,8 @@
     0 0 0 3px var(--lime);
   filter: brightness(1.12);
 }
-/* And the seat itself answers, so you know whose hand is moving. */
-.opponent[data-gesture='hover'] .seat-frame {
-  box-shadow: 0 0 0 3px rgba(217, 197, 255, 0.5), 0 6px 0 rgba(0, 0, 0, 0.4);
-}
+/* And the seat answers only for a *held* card. Pointing at a card leaves the
+   whole table still — no ring, no brightening, nothing to mistake for a move. */
 .opponent[data-gesture='holding'] .seat-frame {
   box-shadow: 0 0 0 4px var(--lime), 0 6px 0 rgba(0, 0, 0, 0.4);
 }
@@ -1959,29 +1950,15 @@
   position: relative;
   transform: translateY(var(--lift, 0px)) rotate(var(--r, 0deg));
   transform-origin: 50% 92%;
+  /* Only the pick animates. */
   transition:
     transform 0.18s var(--ease-bounce),
-    filter 0.18s ease,
     opacity 0.18s ease;
   cursor: pointer;
   outline: none;
 }
-/* Pointing at a card to steal rings it; it does not leap out of the hand.
-   Picking one (below) is the move, and that is where the motion belongs. */
-.steal-card:hover,
-.steal-card:focus-visible,
-.steal-card.is-hover {
-  transform: translateY(var(--lift, 0px)) rotate(var(--r, 0deg));
-  filter: brightness(1.12);
-}
-.steal-card:hover .card,
-.steal-card:focus-visible .card,
-.steal-card.is-hover .card {
-  box-shadow:
-    0 10px 0 rgba(0, 0, 0, 0.34),
-    0 18px 26px rgba(0, 0, 0, 0.5),
-    0 0 0 3px var(--lime);
-}
+/* Pointing at a card to steal does nothing but point — no lift, no glow, no
+   ring. Picking one (below) is the move, and that is where the motion is. */
 .steal-card.is-picked {
   transform: translateY(-34px) rotate(0deg) scale(1.2);
 }

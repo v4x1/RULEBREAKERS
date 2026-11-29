@@ -305,14 +305,11 @@
     filter 0.2s ease;
   will-change: transform;
 }
-/* Hover changes nothing.
-   It used to lift the card and grow it, which read as the card being played —
-   and before that it fired the card-flip sample too. Both were the same
-   mistake: your pointer coming to rest is not a move. A card now answers the
-   pointer with its ring and its cursor and stays exactly where it is; the lift,
-   the grow and the sound belong to the play, which is the only thing that
-   actually moves a card. */
-.hand-card.playable:hover,
+/* Hover does nothing — not even a stacking change.
+   It used to lift the card, grow it, brighten its ring and fire the flip
+   sample. All four said "this card is being played" when the truth was "the
+   pointer is resting here". A card now answers the pointer with its cursor
+   alone; the lift, the grow and the sound belong to the play. */
 .hand-card.playable:focus-visible {
   z-index: 70;
 }
@@ -327,11 +324,7 @@
   filter: saturate(0.55) brightness(0.72);
   cursor: not-allowed;
 }
-.hand-card.unplayable:hover {
-  filter: saturate(0.8) brightness(0.9);
-}
-/* A card that cannot be played still answers the pointer, just without the
-   green ring — silence would read as a broken hand. */
+/* Nothing at all on hover, playable or not. */
 
 /* Reduced motion: the lift stays (it is information: which card you are on)
    but the zoom and the bounce go. */
@@ -556,8 +549,8 @@
     0 6px 0 rgba(0, 0, 0, 0.35),
     0 10px 20px rgba(0, 0, 0, 0.4);
 }
-/* Hover brightens the ring, nothing else. */
-.hand-card.playable:hover > .card,
+/* No hover ring either: the green ring is for cards you can play, and it is
+   already on those before you touch them. */
 .hand-card.playable:focus-visible > .card {
   box-shadow:
     0 0 0 4px rgba(199, 243, 107, 0.92),

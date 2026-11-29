@@ -142,8 +142,11 @@ describe('choosing which card to steal', () => {
     );
 
     const second = document.querySelectorAll('.steal-card')[1] as HTMLElement;
+    // Pointing at a card to steal only points. No lift, no ring, no stacking
+    // change — picking one is the move, and that is what animates.
     fireEvent.mouseEnter(second);
-    expect(second.className).toContain('is-hover');
+    expect(second.className).not.toContain('is-hover');
+    expect(second.className).not.toContain('is-picked');
     fireEvent.mouseLeave(second);
     expect(second.className).not.toContain('is-hover');
   });

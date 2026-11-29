@@ -62,16 +62,17 @@ function ringParts(shadow: string): Array<{ blur: number; spread: number; offset
 
 describe('the playable / selected ring', () => {
   // Selectors include the leading dot: the helper matches whole selector lines.
+  // Hover is not a state any more: a card under the pointer is exactly the card
+  // beside it. The ring belongs to playable (before you touch it) and selected.
   const states = [
     '.hand-card.playable > .card',
-    '.hand-card.playable:hover > .card',
     '.hand-card.selected > .card',
   ];
 
   it('paints the ring on the card face, not on the wrapper around it', () => {
     // A ring on `.hand-card` is a rectangle: the wrapper has no border-radius,
     // because the card inside owns the rounded shape.
-    for (const sel of ['.hand-card.selected', '.hand-card.playable:hover', '.hand-card.playable']) {
+    for (const sel of ['.hand-card.selected', '.hand-card.playable']) {
       for (const block of rulesFor(sel)) {
         const shadows = block.match(/box-shadow:\s*([^;]+);/);
         if (!shadows) continue;
