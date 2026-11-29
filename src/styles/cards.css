@@ -254,6 +254,13 @@
   border-width: 3px;
   border-radius: 10px;
 }
+/* Opponents' hands: readable at a glance without shouting over the table. */
+.card.fan {
+  --w: 88px;
+  --h: 129px;
+  border-width: 3px;
+  border-radius: 11px;
+}
 .card.large {
   --w: 120px;
   --h: 176px;

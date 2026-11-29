@@ -8,7 +8,7 @@ import {
 } from '../../shared/catalogue';
 import { Glyph } from './Glyph';
 
-export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge';
+export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge' | 'fan';
 
 /** Colours that have a generated illustrated plate in /card-art. */
 const PLATES = new Set(['red', 'blue', 'green', 'yellow', 'black']);

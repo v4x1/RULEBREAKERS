@@ -4,7 +4,6 @@ import type { Card, ClientGameState, Color } from '../../shared/types';
 import { RULE_DEFS, STANDARD_COLORS, getCardDef } from '../../shared/catalogue';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
-import { TableArt } from '../components/TableArt';
 import { CardView, CardBack } from '../components/Card';
 import { Glyph } from '../components/Glyph';
 import { AvatarView } from '../components/Avatar';
@@ -18,27 +17,6 @@ const COLOR_HEX: Record<string, string> = {
   yellow: '#ffd23f',
   black: '#8b5cf6',
 };
-
-/**
- * Opponents are arranged along a horseshoe: down the left rim, across the top,
- * then down the right rim. The local player owns the bottom edge.
- * Ordered clockwise from the local player's left.
- */
-function seatPositions(count: number): { x: number; y: number }[] {
-  const opponents = Math.max(0, count - 1);
-  const positions: { x: number; y: number }[] = [];
-  for (let i = 0; i < opponents; i++) {
-    const t = opponents === 1 ? 0.5 : i / (opponents - 1);
-    // angle from 200° (bottom-left) around the top to -20° (bottom-right)
-    const angle = Math.PI * (1.13 - 1.26 * t);
-    const rx = 41;
-    const ry = 40;
-    const x = 50 - Math.cos(angle) * rx;
-    const y = 50 - Math.sin(angle) * ry;
-    positions.push({ x, y });
-  }
-  return positions;
-}
 
 export function GameScreen() {
   const { game, act, leaveRoom, settings, pushToast, fx } = useStore();
@@ -84,11 +62,16 @@ export function GameScreen() {
   const canPlay = game?.canPlay ?? {};
   const isMyTurn = !!game?.isYourTurn;
 
-  const opponentSeats = useMemo(() => {
+  /**
+   * Opponents sit in a single column down the left of the table, in turn order
+   * starting after you. A horseshoe squeezed them into unreadable slivers; a
+   * column gives every hand enough room to be recognised at a glance.
+   */
+  const opponents = useMemo(() => {
     if (!game) return [];
-    const others = game.players.filter((p) => p.id !== game.youId);
-    const pos = seatPositions(game.players.length);
-    return others.map((p, i) => ({ player: p, pos: pos[i] ?? { x: 50, y: 20 } }));
+    const meIdx = game.players.findIndex((p) => p.id === game.youId);
+    const ordered = [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
+    return ordered.filter((p) => p.id !== game.youId);
   }, [game?.players, game?.youId]);
 
   const handlePlay = useCallback(
@@ -143,7 +126,42 @@ export function GameScreen() {
 
   const topCard = game.topCard;
   const topDef = topCard ? getCardDef(topCard.defId) : null;
-  const handSorted = [...game.youHand];
+
+  /**
+   * Two pillars, not one.
+   *
+   * Numbers and actions are the game: they match the colour and the number and
+   * they go on the discard pile. Rules (curses/rewards) and chaos break that —
+   * so they are laid out separately on the side, as a stack you flip to use,
+   * instead of being dealt into the same fan as the main game.
+   */
+  const isSideCard = (c: Card) => {
+    const cat = getCardDef(c.defId).category;
+    return cat === 'rule' || cat === 'chaos';
+  };
+  const mainHand = game.youHand.filter((c) => !isSideCard(c));
+  const sideHand = game.youHand.filter(isSideCard);
+
+  /** Side cards already played this match, shown as a stack in the pillar. */
+  const effectPiles = useMemo(() => {
+    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
+    for (const rule of game?.rules ?? []) {
+      const def = RULE_DEFS[rule.ruleId];
+      if (seen.has(def.name)) continue;
+      seen.set(def.name, {
+        uid: rule.uid,
+        name: def.name,
+        icon: def.icon,
+        kind: 'curse',
+      });
+    }
+    for (const ev of game?.log ?? []) {
+      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
+      if (!c || seen.has(c.name)) continue;
+      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
+    }
+    return [...seen.values()].slice(-4);
+  }, [game?.rules, game?.log]);
 
   const targetCandidates = game.players.filter(
     (p) => p.id !== game.youId && !p.finished,
@@ -171,68 +189,56 @@ export function GameScreen() {
       {/* ---------------- table ---------------- */}
       <div className="table-stage">
         <div className="table-wrap">
-          <TableArt
-            blackActive={game.blackActive}
-            seats={[...opponentSeats.map((o) => o.pos), { x: 50, y: 92 }]}
-          />
+          {/* opponents: one readable column down the left */}
+          <div className="opponents">
+            {opponents.map((player) => (
+              <div key={player.id} className={`opponent ${player.isTurn ? 'is-turn' : ''}`}>
+                <div className="opponent-head">
+                  <div className="seat-frame">
+                    <AvatarView avatar={player.avatar} size={44} />
+                    {!player.connected && <span className="offline-tag">off</span>}
+                  </div>
+                  <div className="opponent-id">
+                    <span className="seat-name">
+                      {player.name}
+                      {player.isBot ? ' 🤖' : ''}
+                    </span>
+                    <span className="seat-meta">
+                      {player.finished ? (
+                        <span className="place-tag">#{player.place}</span>
+                      ) : (
+                        <span className="hand-count-badge">{player.handCount}</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
 
-          {/* opponent seats */}
-          <div className="seats">
-            {opponentSeats.map(({ player, pos }) => (
-              <div
-                key={player.id}
-                className={`seat ${player.isTurn ? 'is-turn' : ''}`}
-                style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-              >
-                <div className="seat-fan">
+                {/* Their hand, face down: big enough to read the size of it. */}
+                <div className="opponent-hand">
                   {Array.from({ length: Math.min(5, player.handCount) }).map((_, k) => (
                     <CardBack
                       key={k}
-                      size="tiny"
+                      size="fan"
                       // eslint-disable-next-line react/no-unknown-property
-                      {...{ style: { ['--r' as string]: `${(k - 2) * 7}deg`, marginLeft: k === 0 ? 0 : -30 } }}
+                      {...{ style: { ['--r' as string]: `${(k - 2) * 5}deg`, marginLeft: k === 0 ? 0 : -56 } }}
                     />
                   ))}
+                  {player.handCount > 5 && <span className="hand-more">+{player.handCount - 5}</span>}
                 </div>
-                <div style={{ position: 'relative' }}>
-                  <div className="seat-frame">
-                    <AvatarView avatar={player.avatar} size={56} />
-                    {!player.connected && <span className="offline-tag">off</span>}
-                  </div>
-                  {player.finished && (
-                    <span
-                      className="hand-count-badge"
-                      style={{
-                        position: 'absolute',
-                        top: -8,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: 'var(--gold)',
-                      }}
-                    >
-                      #{player.place}
-                    </span>
-                  )}
-                </div>
-                <span className="seat-name">
-                  {player.name}
-                  {player.isBot ? ' 🤖' : ''}
-                </span>
-                <div className="seat-meta">
-                  {!player.finished && <span className="hand-count-badge">{player.handCount}</span>}
-                </div>
+
                 {player.revealed && player.revealed.length > 0 && (
                   <div className="revealed-row" title="Open Book — this hand is public">
-                    {player.revealed.slice(0, 4).map((c) => (
+                    {player.revealed.slice(0, 3).map((c) => (
                       <CardView key={c.uid} card={c} size="tiny" />
                     ))}
-                    {player.revealed.length > 4 && (
-                      <span className="hand-count-badge">+{player.revealed.length - 4}</span>
+                    {player.revealed.length > 3 && (
+                      <span className="hand-count-badge">+{player.revealed.length - 3}</span>
                     )}
                   </div>
                 )}
+
                 <div className="seat-badges">
-                  {player.affectedBy.slice(0, 4).map((rid, k) => (
+                  {player.affectedBy.slice(0, 3).map((rid, k) => (
                     <RuleBadge key={`${rid}-${k}`} ruleId={rid} />
                   ))}
                 </div>
@@ -240,7 +246,7 @@ export function GameScreen() {
             ))}
           </div>
 
-          {/* centre: AREA A + AREA B */}
+          {/* centre: the two piles, nothing underneath them */}
           <div className="table-center">
             <div className="area-A">
               <div className="color-orbs">
@@ -254,118 +260,135 @@ export function GameScreen() {
                 ))}
               </div>
 
-              <div className="pile-slot">
-                <div
-                  className={`draw-pile ${!isMyTurn || myPending || game.turnState.drew ? 'disabled' : ''}`}
-                  onClick={async () => {
-                    if (!isMyTurn || myPending || game.turnState.drew) return;
-                    audio.play('draw');
-                    const res = await act({ type: 'draw' });
-                    if (!res.ok && res.error) pushToast({ title: 'DRAW', text: res.error, style: 'bad' });
-                  }}
-                  title="Draw pile"
-                >
-                  <div className="draw-stack">
-                    <CardBack size="large" />
+              <div className="piles">
+                <div className="pile-slot">
+                  <div
+                    className={`draw-pile ${!isMyTurn || myPending || game.turnState.drew ? 'disabled' : ''}`}
+                    onClick={async () => {
+                      if (!isMyTurn || myPending || game.turnState.drew) return;
+                      audio.play('draw');
+                      const res = await act({ type: 'draw' });
+                      if (!res.ok && res.error) pushToast({ title: 'DRAW', text: res.error, style: 'bad' });
+                    }}
+                    title="Draw pile"
+                  >
+                    <div className="draw-stack">
+                      <CardBack size="large" />
+                    </div>
+                    <span className="draw-count">{game.deckCount}</span>
                   </div>
-                  <span className="draw-count">{game.deckCount}</span>
+                  <span className="pile-label">Draw</span>
                 </div>
-                <span className="pile-label">Draw</span>
-              </div>
 
-              <div className="pile-slot">
-                <div className="discard-slot">
-                  <AnimatePresence mode="popLayout">
-                    {topCard && (
+                <div className="pile-slot">
+                  <div className="discard-slot">
+                    <AnimatePresence mode="popLayout">
+                      {topCard && (
+                        <motion.div
+                          key={topCard.uid}
+                          initial={{ x: -140, y: 120, rotate: -24, scale: 0.8, opacity: 0 }}
+                          animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+                          style={{ position: 'absolute' }}
+                        >
+                          <CardView card={topCard} size="large" showText />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    {incoming && settings.animations && (
                       <motion.div
-                        key={topCard.uid}
-                        initial={{ x: -140, y: 120, rotate: -24, scale: 0.8, opacity: 0 }}
-                        animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
-                        transition={{ type: 'spring', stiffness: 220, damping: 20 }}
-                        style={{ position: 'absolute' }}
+                        key={incoming.id}
+                        className="fly-ghost"
+                        initial={{ y: 210, scale: 0.85, rotate: -14, opacity: 0.85 }}
+                        animate={{ y: 0, scale: 1, rotate: 0, opacity: 0 }}
+                        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                        style={{ position: 'absolute', pointerEvents: 'none' }}
                       >
-                        <CardView card={topCard} size="large" showText />
+                        <CardBack size="large" />
                       </motion.div>
                     )}
-                  </AnimatePresence>
-                  {incoming && settings.animations && (
-                    <motion.div
-                      key={incoming.id}
-                      className="fly-ghost"
-                      initial={{ y: 210, scale: 0.85, rotate: -14, opacity: 0.85 }}
-                      animate={{ y: 0, scale: 1, rotate: 0, opacity: 0 }}
-                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ position: 'absolute', pointerEvents: 'none' }}
-                    >
-                      <CardBack size="large" />
-                    </motion.div>
-                  )}
+                  </div>
+                  <span className="pile-label">
+                    {topDef?.category === 'rule' && 'Rule · '}
+                    {topDef?.category === 'chaos' && 'Chaos · '}
+                    Discard
+                  </span>
                 </div>
-                <span className="pile-label">
-                  {topDef?.category === 'rule' && 'Rule · '}
-                  {topDef?.category === 'chaos' && 'Chaos · '}
-                  Discard
-                </span>
               </div>
 
-              <div className="direction-pill" title="Playing direction">
-                {game.direction === 1 ? '↻' : '↺'} {game.direction === 1 ? 'CW' : 'CCW'}
+              <div className="area-A-footer">
+                <div className="direction-pill" title="Playing direction">
+                  {game.direction === 1 ? '↻' : '↺'} {game.direction === 1 ? 'CW' : 'CCW'}
+                </div>
               </div>
             </div>
+          </div>
 
-            {/* AREA B */}
-            <div className="area-B">
-              <div className="effect-zone-title">
-                <span>Effect Zone</span>
-                <span style={{ color: 'var(--lavender)' }}>{game.rules.length}</span>
-              </div>
-              <div className="effect-list">
-                {game.rules.length === 0 && (
-                  <div className="effect-empty">
-                    No active rules.
-                    <br />
-                    Play a Curse, Reward or Chaos card to shake things up.
+          {/* the side pillar: effects and chaos live here, separate from the main game */}
+          <div className="area-B">
+            <div className="effect-zone-title">
+              <span>Effect Zone</span>
+              <span className="effect-count">{game.rules.length}</span>
+            </div>
+            {effectPiles.length > 0 && (
+              <div className="effect-piles">
+                {effectPiles.map((pile) => (
+                  <div key={pile.uid} className={`effect-pile ${pile.kind}`} title={pile.name}>
+                    <span className="effect-pile-glyph">
+                      <Glyph name={pile.icon} />
+                    </span>
+                    <span className="effect-pile-name">{pile.name}</span>
+                    <span className="effect-pile-kind">{pile.kind === 'chaos' ? 'CHAOS' : 'CURSE'}</span>
                   </div>
-                )}
-                {game.rules.map((rule) => {
-                  const def = RULE_DEFS[rule.ruleId];
-                  const targets =
-                    def.scope === 'global'
-                      ? 'everyone'
-                      : rule.targetIds
-                          .map((id) => game.players.find((p) => p.id === id)?.name ?? '?')
-                          .join(', ');
-                  return (
-                    <div
-                      key={rule.uid}
-                      className={`effect-chip ${def.negative ? 'curse' : 'reward'}`}
-                      title={`${def.name} — ${def.text}\nAffected: ${targets}\nCreated by ${rule.creatorName}`}
-                    >
-                      <span style={{ width: 15, height: 15, display: 'block' }}>
-                        <Glyph name={def.icon} />
-                      </span>
-                      <span>{def.name}</span>
-                      <span className="chip-targets">
-                        {def.scope === 'global' ? 'ALL' : targets}
-                      </span>
-                      {rule.data.color && (
-                        <span
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            background: COLOR_HEX[rule.data.color],
-                            border: '1.5px solid rgba(0,0,0,0.5)',
-                          }}
-                        />
-                      )}
-                      {rule.ruleId === 'compound-tax' && (
-                        <span style={{ fontWeight: 700 }}>{rule.data.coins ?? 0}/3</span>
-                      )}
-                    </div>
-                  );
-                })}
+                ))}
               </div>
+            )}
+            <div className="effect-list">
+              {game.rules.length === 0 && effectPiles.length === 0 && (
+                <div className="effect-empty">
+                  Nothing active.
+                  <br />
+                  Side cards land here.
+                </div>
+              )}
+              {game.rules.map((rule) => {
+                const def = RULE_DEFS[rule.ruleId];
+                const targets =
+                  def.scope === 'global'
+                    ? 'everyone'
+                    : rule.targetIds
+                        .map((id) => game.players.find((p) => p.id === id)?.name ?? '?')
+                        .join(', ');
+                return (
+                  <div
+                    key={rule.uid}
+                    className={`effect-chip ${def.negative ? 'curse' : 'reward'}`}
+                    title={`${def.name} — ${def.text}\nAffected: ${targets}\nCreated by ${rule.creatorName}`}
+                  >
+                    <span style={{ width: 15, height: 15, display: 'block' }}>
+                      <Glyph name={def.icon} />
+                    </span>
+                    <span>{def.name}</span>
+                    <span className="chip-targets">
+                      {def.scope === 'global' ? 'ALL' : targets}
+                    </span>
+                    {rule.data.color && (
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[rule.data.color],
+                          border: '1.5px solid rgba(0,0,0,0.5)',
+                        }}
+                      />
+                    )}
+                    {rule.ruleId === 'compound-tax' && (
+                      <span style={{ fontWeight: 700 }}>{rule.data.coins ?? 0}/3</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -411,26 +434,28 @@ export function GameScreen() {
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
           <span className="muted">
-            {me?.name} · {game.youHand.length} cards
+            {me?.name} · {mainHand.length} in the game
+            {sideHand.length > 0 && ` · ${sideHand.length} break`}
           </span>
         </div>
 
-        <div className="my-hand">
+        <div className="hand-row">
+          <div className="my-hand">
           <div
             className={`hand-rail ${
-              handSorted.length > 16
+              mainHand.length > 16
                 ? 'densest'
-                : handSorted.length > 11
+                : mainHand.length > 11
                   ? 'dense'
-                  : handSorted.length > 7
+                  : mainHand.length > 7
                     ? 'tight'
                     : ''
             }`}
           >
-            {handSorted.length === 0 && <div className="hand-empty">Your hand is empty!</div>}
-            {handSorted.map((card, i) => {
+            {mainHand.length === 0 && <div className="hand-empty">No number or action cards left.</div>}
+            {mainHand.map((card, i) => {
               const playable = !!canPlay[card.uid];
-              const mid = (handSorted.length - 1) / 2;
+              const mid = (mainHand.length - 1) / 2;
               const rot = Math.max(-7, Math.min(7, (i - mid) * 1.5));
               const lift = Math.abs(i - mid) * 1.6;
               return (
@@ -466,6 +491,57 @@ export function GameScreen() {
                 </div>
               );
             })}
+          </div>
+          </div>
+
+          {/* the side pillar: curses and chaos, kept out of the main fan */}
+          <div className="side-pillar">
+            <div className="side-pillar-title">
+              <span>Break Effects</span>
+              <span className="side-count">{sideHand.length}</span>
+            </div>
+            {sideHand.length === 0 ? (
+              <div className="side-empty">None in hand</div>
+            ) : (
+              <div className="side-rail">
+                {sideHand.map((card) => {
+                  const playable = !!canPlay[card.uid];
+                  const def = getCardDef(card.defId);
+                  return (
+                    <button
+                      key={card.uid}
+                      type="button"
+                      className={`side-card ${playable ? 'playable' : ''} ${
+                        selected?.uid === card.uid ? 'selected' : ''
+                      }`}
+                      onClick={() => {
+                        if (playable) {
+                          audio.play('click');
+                          void handlePlay(card);
+                        } else {
+                          audio.play('error');
+                          pushToast({
+                            title: 'NOT YET',
+                            text: !isMyTurn
+                              ? 'Wait for your turn.'
+                              : 'You can only play one break card per turn.',
+                            style: 'bad',
+                          });
+                        }
+                      }}
+                      title={`${def.name} — flip to activate`}
+                    >
+                      <span className="side-card-inner">
+                        <CardView card={card} size="small" />
+                      </span>
+                      <span className="side-card-tag">
+                        {def.category === 'chaos' ? 'CHAOS' : 'RULE'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
