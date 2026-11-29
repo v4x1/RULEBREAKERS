@@ -114,6 +114,49 @@ describe('game table layout', () => {
     expect(right).toBeGreaterThan(50);
   });
 
+  it('puts three opponents at left, front and right \u2014 not in one row', () => {
+    // "want it to be one on my left one on my right and one in front of me
+    // when we play now all of them in front of me". The two side seats must be
+    // near the edges and level with each other, and the third must sit on the
+    // centre line, higher up, so the table reads as a table.
+    const players = ['me', 'a', 'b', 'c'].map((id, i) => ({
+      id,
+      name: id.toUpperCase(),
+      avatar: { kind: 'none' },
+      connected: true,
+      isBot: i !== 0,
+      isHost: i === 0,
+      ready: true,
+      seat: i,
+      handCount: 4,
+      finished: false,
+      isTurn: false,
+      affectedBy: [],
+    }));
+    const { container } = renderGame(mockGame({ players } as never));
+    const seats = [...container.querySelectorAll('.seats-ring .opponent')] as HTMLElement[];
+    expect(seats.length).toBe(3);
+
+    const at = (i: number) => ({
+      x: parseFloat(seats[i].style.left),
+      y: parseFloat(seats[i].style.top),
+    });
+    const [left, front, right] = [at(0), at(1), at(2)];
+
+    // turn order runs from your left, so A is left, B is opposite, C is right
+    expect(seats[0].textContent).toContain('A');
+    expect(seats[1].textContent).toContain('B');
+    expect(seats[2].textContent).toContain('C');
+
+    expect(left.x).toBeLessThan(25);
+    expect(right.x).toBeGreaterThan(75);
+    expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+    // the opposite seat is centred and clearly higher than the two sides
+    expect(front.x).toBeCloseTo(50, 0);
+    expect(front.y).toBeLessThan(left.y - 10);
+    expect(front.y).toBeLessThan(right.y - 10);
+  });
+
   it('never stacks two seats on top of each other as the table fills', () => {
     for (const count of [2, 3, 4, 6, 8]) {
       const players = Array.from({ length: count }, (_, i) => ({

@@ -50,15 +50,19 @@ const WELL_CHIP_BOTTOM = 0.588;
 /**
  * Where a typeset number sits, in card fractions.
  *
- * Numbers were centred in the well the break cards use, but the well stops at
- * 0.66 to clear the rule-text panel — so a number sat high on an otherwise
- * empty card. Number cards have no panel, so their digit is centred on the
- * card face instead, at the height the supplied art uses (~0.53, dropped a
- * touch to sit inside the painted frame).
+ * Measured from the supplied number art rather than eyeballed: on a real
+ * number card the painted digit's ink runs from 0.265 to 0.796 of the card
+ * height, so its centre is 0.53 — not the middle of the card, and definitely
+ * not the middle of the well, which stops at 0.66 to clear the rule-text panel
+ * on break cards.
+ *
+ * The measurement is of the *face*, not the drop shadow under it. Including
+ * the shadow pulls the centre up by a few percent and is exactly how the
+ * numeral ended up looking pushed toward the top edge.
  */
-const NUMBER_CY = 0.495;
-/** How much of the well's height a typeset number fills. */
-const NUMBER_KEEP = 0.86;
+const NUMBER_CY = 0.53;
+/** How tall the digit's ink is, as a fraction of the card. The art uses 0.53. */
+const NUMBER_INK_H = 0.515;
 
 /**
  * The name rail and the rule-text rail.
@@ -267,19 +271,20 @@ async function glyphLayer(file, box) {
  */
 async function numeralLayer(numeral) {
   /*
-   * Numbers sit low in the well, not in the middle of it.
+   * Fit to the digit's own ink, centred on where the supplied art puts it.
    *
-   * The painted frame's top corners cut in deeply, so a digit centred in the
-   * full well reads as pushed up against the top edge even though it is
-   * geometrically centred — the eye measures the gap to the corners, not to
-   * the outermost row of pixels. Trimming the well from the top and keeping it
-   * anchored to the bottom gives the digit room to breathe under the frame.
+   * Two separate corrections, and neither works alone. The digit is fitted to
+   * NUMBER_INK_H so it is the same size as the painted numbers beside it, and
+   * the box is centred on NUMBER_CY. Leaving out the shadow when measuring
+   * matters: the shadow hangs below the digit, so a box that includes it sits
+   * the digit a few percent low inside its own slot — high after centring.
    */
+  const inkH = Math.round(H * NUMBER_INK_H);
   const box = {
     x: Math.round(W * WELL.x0),
-    y: Math.round(H * (NUMBER_CY - NUMBER_KEEP * 0.545 / 2)),
+    y: Math.round(H * NUMBER_CY - inkH / 2),
     w: Math.round(W * (WELL.x1 - WELL.x0)),
-    h: Math.round(H * NUMBER_KEEP * 0.545),
+    h: inkH,
   };
   // Draw it big, then measure and fit — estimating a digit's advance width from
   // a character count is how "11" ended up wider than the card's frame.

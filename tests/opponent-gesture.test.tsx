@@ -102,15 +102,20 @@ describe('an opponent\u2019s hand on screen', () => {
     expect(nine.slice).toBeLessThanOrEqual(five.slice);
     expect(twelve.slice).toBeLessThanOrEqual(nine.slice);
     expect(twelve.slice).toBeLessThan(five.slice);
-    // A hand of five is drawn big; a brutal hand of twelve is scaled to fit.
+    // A hand of five is drawn big; a brutal hand is packed tighter before it is
+    // scaled down. The panel is wider than the fan now, so twelve cards fit by
+    // overlap alone and only a genuinely huge hand shrinks.
     expect(five.scale).toBe(1);
-    expect(twelve.scale).toBeLessThan(1);
-    expect(twelve.scale).toBeLessThanOrEqual(nine.scale);
+    expect(nine.scale).toBe(1);
+    expect(twelve.scale).toBeLessThanOrEqual(1);
+    // A hand past what overlap can fit is scaled, never clipped.
+    expect(fan(20).scale).toBeLessThan(twelve.scale);
     // Whatever the size, the fan never exceeds the seat it sits in.
     for (const count of [5, 9, 12, 20]) {
       const { scale, slice } = fan(count);
       const width = (88 + slice * (count - 1)) * scale;
-      expect({ count, fits: width <= 195 }).toEqual({ count, fits: true });
+      // (a hair of slack: the slice is a repeating fraction)
+      expect({ count, fits: width <= 240.5 }).toEqual({ count, fits: true });
     }
   });
 
