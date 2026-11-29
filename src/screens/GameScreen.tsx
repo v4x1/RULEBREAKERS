@@ -329,24 +329,6 @@ export function GameScreen() {
   );
 
   /**
-   * A flip as the pointer lands on a card.
-   *
-   * The recorded card-flip sample lives in /sfx; this is the sound of picking a
-   * card up, so it belongs on hover as well as on play. Two guards, because a
-   * sound that misfires is worse than no sound: it only plays where a pointer
-   * can actually hover, and it is throttled so sweeping across a fan flips once
-   * rather than once per card.
-   */
-  const lastFlip = useRef(0);
-  const hoverFlip = useCallback(() => {
-    if (!window.matchMedia?.('(hover: hover)')?.matches) return;
-    const now = Date.now();
-    if (now - lastFlip.current < 70) return;
-    lastFlip.current = now;
-    audio.play('card');
-  }, []);
-
-  /**
    * One hand, not two piles.
    *
    * Breaks used to live in their own rail beside the fan, which read as a
@@ -867,10 +849,7 @@ export function GameScreen() {
                       ['--lift' as string]: `${lift}px`,
                       zIndex: isSelected ? 60 : i,
                     }}
-                    onMouseEnter={() => {
-                      hoverFlip();
-                      gesture({ cardUid: card.uid, kind: 'hover' });
-                    }}
+                    onMouseEnter={() => gesture({ cardUid: card.uid, kind: 'hover' })}
                     onMouseLeave={() => gesture({ kind: 'clear' })}
                     onFocus={() => gesture({ cardUid: card.uid, kind: 'hover' })}
                     onBlur={() => gesture({ kind: 'clear' })}

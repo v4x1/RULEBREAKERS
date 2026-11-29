@@ -112,11 +112,14 @@ describe('the fan in your hand', () => {
 
   it('keeps the arch and the hover lift as one transform', () => {
     // The hover used to replace the transform outright, which flattened the
-    // fan on the way up. It now adds to --lift and grows the card.
+    // fan on the way up. It now adds to --lift and eases the card forward.
     const hover = rulesFor(cardsCss, '.hand-card.playable:hover,\n.hand-card.playable:focus-visible');
     expect(hover.length).toBe(1);
     expect(hover[0]).toMatch(/var\(--lift/);
-    expect(hover[0]).toMatch(/scale\(1\.2/);
+    // A nudge, not a pick-up: the card must not look like it is being played.
+    const scale = Number(hover[0].match(/scale\(([\d.]+)\)/)?.[1]);
+    expect(scale).toBeGreaterThan(1);
+    expect(scale).toBeLessThanOrEqual(1.1);
     // and it must beat the arch peak's stacking order
     expect(hover[0]).toMatch(/z-index:\s*[6-9]\d/);
     const selected = rulesFor(cardsCss, '.hand-card.selected');
@@ -176,15 +179,16 @@ describe('the fan in your hand', () => {
     expect(container.querySelectorAll('.hand-card.is-break').length).toBe(6);
   });
 
-  it('flips a card sound when the pointer lands on one, once per sweep', () => {
+  it('makes no sound when the pointer lands on a card', () => {
+    // "when I hover over my cards only, the animation of putting a card works
+    // with the sound effects" — hovering is not playing. Nothing plays, and the
+    // card barely moves.
     const spy = vi.spyOn(audio, 'play').mockImplementation(() => {});
     const { container } = renderGame();
     const hand = [...container.querySelectorAll('.hand-card')];
-    fireEvent.mouseEnter(hand[1]);
-    // sweeping across the fan must not machine-gun the sample
-    fireEvent.mouseEnter(hand[2]);
-    fireEvent.mouseEnter(hand[3]);
-    expect(spy.mock.calls.filter(([name]) => name === 'card').length).toBe(1);
+    for (const el of hand.slice(0, 4)) fireEvent.mouseEnter(el);
+    expect(spy.mock.calls.filter(([name]) => name === 'card')).toHaveLength(0);
+    expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 });

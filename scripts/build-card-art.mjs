@@ -47,6 +47,18 @@ const WEBP = { quality: 82, effort: 6 };
 const WELL = { x0: 0.085, x1: 0.915, top: 0.115, bottom: 0.66 };
 /** Break cards lose the bottom of the well to the kind chip. */
 const WELL_CHIP_BOTTOM = 0.588;
+/**
+ * Where a typeset number sits, in card fractions.
+ *
+ * Numbers were centred in the well the break cards use, but the well stops at
+ * 0.66 to clear the rule-text panel — so a number sat high on an otherwise
+ * empty card. Number cards have no panel, so their digit is centred on the
+ * card face instead, at the height the supplied art uses (~0.53, dropped a
+ * touch to sit inside the painted frame).
+ */
+const NUMBER_CY = 0.495;
+/** How much of the well's height a typeset number fills. */
+const NUMBER_KEEP = 0.86;
 
 /**
  * The name rail and the rule-text rail.
@@ -254,7 +266,21 @@ async function glyphLayer(file, box) {
  * other glyph, so a Void 11 sits exactly where a 7 would.
  */
 async function numeralLayer(numeral) {
-  const box = wellBox(false);
+  /*
+   * Numbers sit low in the well, not in the middle of it.
+   *
+   * The painted frame's top corners cut in deeply, so a digit centred in the
+   * full well reads as pushed up against the top edge even though it is
+   * geometrically centred — the eye measures the gap to the corners, not to
+   * the outermost row of pixels. Trimming the well from the top and keeping it
+   * anchored to the bottom gives the digit room to breathe under the frame.
+   */
+  const box = {
+    x: Math.round(W * WELL.x0),
+    y: Math.round(H * (NUMBER_CY - NUMBER_KEEP * 0.545 / 2)),
+    w: Math.round(W * (WELL.x1 - WELL.x0)),
+    h: Math.round(H * NUMBER_KEEP * 0.545),
+  };
   // Draw it big, then measure and fit — estimating a digit's advance width from
   // a character count is how "11" ended up wider than the card's frame.
   const px = Math.round(box.h);
