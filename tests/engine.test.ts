@@ -314,19 +314,71 @@ describe('rule interactions', () => {
     expect(e.state.deck.some((c) => getCardDef(c.defId).shadow)).toBe(false);
   });
 
-  it("goblin's touch turns hands green and restores them on removal", () => {
+  it("goblin's touch greens one chosen player, not the whole table", () => {
+    // The card asks who to curse now: it is aimed, so the answer matters.
     const e = makeEngine(3);
     setTurn(e, 'p0');
-    e.playCard(e.state.turnState.playerId, give(e, 'p0', 'r:goblins-touch').uid);
-    const sample = e.player('p1').hand.find((c) => {
-      const d = getCardDef(c.defId);
-      return (d.category === 'number' || d.category === 'action') && !!d.color;
-    })!;
-    expect(sample.tint).toBe('green');
-    e.state.discard.push({ ...sample, tint: 'red' } as Card);
+    e.playCard(e.state.turnState.playerId, give(e, 'p0', 'r:goblins-touch').uid, {
+      targetId: 'p1',
+    });
+    const coloured = (id: string) =>
+      e.player(id).hand.filter((c) => {
+        const d = getCardDef(c.defId);
+        return (d.category === 'number' || d.category === 'action') && !!d.color;
+      });
+    expect(coloured('p1').every((c) => c.tint === 'green')).toBe(true);
+    // and nobody else is touched
+    expect(coloured('p0').some((c) => c.tint)).toBe(false);
+    expect(coloured('p2').some((c) => c.tint)).toBe(false);
+
     const glow = e.state.rules.find((r) => r.ruleId === 'goblins-touch')!;
     e.removeRule(glow.uid, 'test');
     expect(e.player('p1').hand.every((c) => !c.tint)).toBe(true);
+  });
+
+  it("goblin's touch can be aimed at yourself", () => {
+    const e = makeEngine(3);
+    setTurn(e, 'p0');
+    e.playCard(e.state.turnState.playerId, give(e, 'p0', 'r:goblins-touch').uid, {
+      targetId: 'p0',
+    });
+    const mine = e.player('p0').hand.filter((c) => {
+      const d = getCardDef(c.defId);
+      return (d.category === 'number' || d.category === 'action') && !!d.color;
+    });
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((c) => c.tint === 'green')).toBe(true);
+    // the table is untouched
+    expect(e.player('p1').hand.some((c) => c.tint)).toBe(false);
+    expect(e.hasRule('p0', 'goblins-touch')).toBe(true);
+  });
+
+  it("goblin's touch greens cards the cursed player draws afterwards", () => {
+    const e = makeEngine(3);
+    setTurn(e, 'p0');
+    e.playCard(e.state.turnState.playerId, give(e, 'p0', 'r:goblins-touch').uid, {
+      targetId: 'p1',
+    });
+    // A coloured card sitting on top of the pile must arrive green in the
+    // cursed player's hand. (Drive it through the real draw path: hand-pushing
+    // would prove nothing about what the engine does on a draw.)
+    const deckCard = { uid: 'gg1', defId: 'n:red:4:0' };
+    e.state.deck.push(deckCard);
+    const before = e.player('p1').hand.length;
+    setTurn(e, 'p1');
+    e.draw('p1');
+    const after = e.player('p1').hand;
+    expect(after.length).toBeGreaterThanOrEqual(before);
+    const wanted = after.find((c) => c.uid === 'gg1');
+    if (wanted) expect(wanted.tint).toBe('green');
+    // if the draw was mandatory it may have taken several cards; whichever
+    // coloured ones it took must be green
+    for (const c of after.slice(before)) {
+      const d = getCardDef(c.defId);
+      if ((d.category === 'number' || d.category === 'action') && d.color !== 'black') {
+        expect({ uid: c.uid, tint: c.tint }).toEqual({ uid: c.uid, tint: 'green' });
+      }
+    }
   });
 
   it('shield blocks the next negative rule aimed at its owner', () => {

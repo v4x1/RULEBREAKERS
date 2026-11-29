@@ -271,9 +271,22 @@ export function GameScreen() {
     hand.length > 0 &&
     hand.every((c) => !canPlay[c.uid]);
 
-  const targetCandidates = game.players.filter(
-    (p) => p.id !== game.youId && !p.finished,
-  );
+  /**
+   * Who a curse can be aimed at.
+   *
+   * Curses are the cards you point at a person, and you are a person: some are
+   * worth taking on purpose (a Heavy Toll on yourself to dodge a worse pile, a
+   * Color Prison that locks a colour you do not hold). So the list is everyone
+   * still in the match, yourself included, and the chooser marks which one is
+   * you. Rewards and chaos keep the old list — those are aimed at other people
+   * by definition.
+   */
+  const selfTargetable =
+    selected && getCardDef(selected.defId).category === 'rule' &&
+    RULE_DEFS[getCardDef(selected.defId).ruleId!]?.kind === 'curse';
+  const targetCandidates = game.players
+    .filter((p) => (selfTargetable ? !p.finished : p.id !== game.youId && !p.finished))
+    .sort((a, b) => (a.id === game.youId ? 1 : b.id === game.youId ? -1 : 0));
 
   return (
     <div className={`game-screen ${shake ? 'shake' : ''}`}>
@@ -810,6 +823,7 @@ export function GameScreen() {
               else if (color) void chooseColorFor(selected, color);
             }}
             candidates={targetCandidates}
+            youId={game.youId}
           />
         )}
       </AnimatePresence>
@@ -995,11 +1009,14 @@ function BreakConfirm({
 function TargetModal({
   card,
   candidates,
+  youId,
   onClose,
   onConfirm,
 }: {
   card: Card;
   candidates: ClientGameState['players'];
+  /** Whose list this is, so the chooser can point out "that one is you". */
+  youId: string;
   onClose: () => void;
   onConfirm: (targetId?: string, color?: Color) => void;
 }) {
@@ -1073,36 +1090,45 @@ function TargetModal({
       {needsTarget && (
         <div>
           <div className="field">
-            <span className="field-label">Choose a target</span>
+            <span className="field-label">
+              {candidates.some((p) => p.id === youId) ? 'Choose who to curse' : 'Choose a target'}
+            </span>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {candidates.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  onConfirm(p.id, chosenColor ?? undefined);
-                }}
-                disabled={needsColor && !chosenColor}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  padding: '5px 12px 5px 5px',
-                  borderRadius: 999,
-                  border: '3px solid var(--ink)',
-                  background: 'linear-gradient(180deg, var(--purple-2), var(--purple-3))',
-                  color: 'var(--cream)',
-                  fontSize: 12.5,
-                  opacity: needsColor && !chosenColor ? 0.5 : 1,
-                  cursor: needsColor && !chosenColor ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <span style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', display: 'block' }}>
-                  <AvatarView avatar={p.avatar} size={28} />
-                </span>
-                {p.name}
-              </button>
-            ))}
+            {candidates.map((p) => {
+              const isYou = p.id === youId;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    onConfirm(p.id, chosenColor ?? undefined);
+                  }}
+                  disabled={needsColor && !chosenColor}
+                  title={isYou ? 'Curse yourself' : `Curse ${p.name}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '5px 12px 5px 5px',
+                    borderRadius: 999,
+                    // yourself is outline-lime so it is never picked by accident
+                    border: isYou ? '3px solid var(--lime)' : '3px solid var(--ink)',
+                    background: isYou
+                      ? 'linear-gradient(180deg, #3f5a1e, #23330f)'
+                      : 'linear-gradient(180deg, var(--purple-2), var(--purple-3))',
+                    color: 'var(--cream)',
+                    fontSize: 12.5,
+                    opacity: needsColor && !chosenColor ? 0.5 : 1,
+                    cursor: needsColor && !chosenColor ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <span style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', display: 'block' }}>
+                    <AvatarView avatar={p.avatar} size={28} />
+                  </span>
+                  {isYou ? `${p.name} (you)` : p.name}
+                </button>
+              );
+            })}
             {candidates.length === 0 && <p className="muted">No valid targets.</p>}
           </div>
         </div>

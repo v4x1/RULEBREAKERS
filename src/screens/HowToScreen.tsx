@@ -178,7 +178,10 @@ export function HowToScreen() {
                 <li><strong>Mirror Curse</strong> — reflects a negative effect back at its creator, once.</li>
                 <li><strong>The Leech</strong> — its creator gets a random card whenever the target draws.</li>
                 <li><strong>Wanted</strong> — a bounty for the first opponent to make the target draw.</li>
-                <li><strong>Goblin&apos;s Touch</strong> — every coloured card in every hand becomes GREEN.</li>
+                <li>
+                  <strong>Goblin&apos;s Touch</strong> — choose a player (yourself included): every coloured
+                  card they hold or draw becomes GREEN.
+                </li>
               </ul>
             </Panel>
 

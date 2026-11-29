@@ -163,11 +163,11 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     id: 'goblins-touch',
     name: "Goblin's Touch",
     kind: 'curse',
-    scope: 'global',
-    needs: 'none',
+    scope: 'player',
+    needs: 'target',
     icon: 'goblin',
     negative: true,
-    text: 'Every coloured Number and Action card in every hand becomes GREEN until this curse is removed.',
+    text: "Chosen player's coloured Number and Action cards become GREEN — and every coloured card they draw while cursed. You may curse yourself.",
   },
   // ------------------------------------------------------------------ rewards
   shield: {

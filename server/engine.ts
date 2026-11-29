@@ -560,6 +560,7 @@ export class GameEngine {
       const c = this.state.deck.pop();
       if (!c) break;
       p.hand.push(c);
+      this.tintIfGoblin(c, playerId);
       out.push(c);
       this.onPlayerDrew(playerId);
     }
@@ -825,7 +826,23 @@ export class GameEngine {
     const [rule] = this.state.rules.splice(idx, 1);
     const def = RULE_DEFS[rule.ruleId];
     if (rule.ruleId === 'dark-curse') this.deactivateDarkCurse();
-    if (rule.ruleId === 'goblins-touch') this.clearGoblinsTouch();
+    if (rule.ruleId === 'goblins-touch') {
+      // Only this curse's victims lose the green: another Goblin's Touch aimed
+      // at someone else must survive it.
+      const stillCursed = this.state.rules
+        .filter((r) => r.ruleId === 'goblins-touch')
+        .flatMap((r) => r.targetIds);
+      const release = rule.targetIds.filter((id) => !stillCursed.includes(id));
+      this.clearGoblinsTouchFor(release);
+      if (release.length) {
+        this.emit('curse:goblin-end', {
+          title: "GOBLIN'S TOUCH ENDED",
+          text: 'Their cards return to their printed colours.',
+          style: 'info',
+        });
+        this.log("Goblin's Touch ended — printed colours restored.", 'curse');
+      }
+    }
     this.emit('rule:destroyed', {
       ruleUid: rule.uid,
       title: 'RULE DESTROYED',
@@ -901,45 +918,65 @@ export class GameEngine {
     return buildBaseDeck('extended').find((d) => d.category === 'action' && d.action === action)!.id;
   }
 
+  /**
+   * Goblin's Touch is aimed, not global.
+   *
+   * It used to green every hand at the table, which made "who do you curse?"
+   * meaningless — the card did the same thing whoever you were thinking of.
+   * Now it lands on one player (or on yourself), and the tint is stored with
+   * that player's cards so it can be lifted again when the curse leaves.
+   */
   private applyGoblinsTouch(rule: ActiveRule) {
-    for (const p of this.state.players) {
-      for (const c of p.hand) {
-        const def = getCardDef(c.defId);
-        if ((def.category === 'number' || def.category === 'action') && def.color && def.color !== 'black') {
-          c.tint = 'green';
-        }
-      }
+    for (const id of rule.targetIds) {
+      const p = this.state.players.find((x) => x.id === id);
+      if (!p) continue;
+      for (const c of p.hand) this.tintOne(c);
     }
+    const names = rule.targetIds
+      .map((id) => this.state.players.find((x) => x.id === id)?.name ?? 'someone')
+      .join(', ');
     this.emit('curse:goblin', {
       ruleUid: rule.uid,
+      playerId: rule.targetIds[0],
       title: "GOBLIN'S TOUCH",
-      text: 'All coloured cards transform into Green.',
+      text: `Every coloured card ${names} holds is now GREEN.`,
       style: 'curse',
     });
-    this.log("Goblin's Touch — every coloured card in hand is now GREEN.", 'curse');
+    this.log(`Goblin's Touch — ${names}'s coloured cards are now GREEN.`, 'curse');
   }
 
-  private clearGoblinsTouch() {
-    for (const p of this.state.players) {
+  /** Green a single card, if it is the kind Goblin's Touch touches. */
+  private tintOne(c: Card) {
+    const def = getCardDef(c.defId);
+    if (
+      (def.category === 'number' || def.category === 'action') &&
+      def.color &&
+      def.color !== 'black'
+    ) {
+      c.tint = 'green';
+    }
+  }
+
+  /** Lift the green from the named players only, leaving any other curse alone. */
+  private clearGoblinsTouchFor(targetIds: string[]) {
+    for (const id of targetIds) {
+      const p = this.state.players.find((x) => x.id === id);
+      if (!p) continue;
       for (const c of p.hand) {
-        if (c.tint) delete c.tint;
+        if (c.tint === 'green') delete c.tint;
       }
     }
-    this.emit('curse:goblin-end', {
-      title: "GOBLIN'S TOUCH ENDED",
-      text: 'Cards return to their printed colours.',
-      style: 'info',
-    });
-    this.log("Goblin's Touch ended — printed colours restored.", 'curse');
   }
 
-  /** Called when cards are drawn while Goblin's Touch is active. */
-  private tintIfGoblin(card: Card) {
-    if (!this.globalRules().some((r) => r.ruleId === 'goblins-touch')) return;
-    const def = getCardDef(card.defId);
-    if ((def.category === 'number' || def.category === 'action') && def.color && def.color !== 'black') {
-      card.tint = 'green';
-    }
+  /** Called when a card arrives in a hand while Goblin's Touch is active. */
+  private tintIfGoblin(card: Card, playerId?: string) {
+    const cursed = this.state.rules.some(
+      (r) =>
+        r.ruleId === 'goblins-touch' &&
+        (playerId === undefined || r.targetIds.includes(playerId)),
+    );
+    if (!cursed) return;
+    this.tintOne(card);
   }
 
   // -------------------------------------------------------------------------
@@ -1134,7 +1171,7 @@ export class GameEngine {
       this.log(`${p.name} stole one random card from ${t.name}.`);
     }
     // newly acquired cards obey Goblin's Touch
-    for (const c of p.hand) this.tintIfGoblin(c);
+    for (const c of p.hand) this.tintIfGoblin(c, p.id);
     this.touch();
   }
 
@@ -1241,7 +1278,8 @@ export class GameEngine {
           style: 'chaos',
         });
         this.log('Total Exchange — hands rotated around the table.', 'chaos');
-        for (const o of ordered) for (const c of o.hand) this.tintIfGoblin(c);
+        // hands changed owners: each card obeys the new holder's curses
+        for (const o of ordered) for (const c of o.hand) this.tintIfGoblin(c, o.id);
         return 'resolved';
       }
       case 'mass-draw': {
@@ -1588,7 +1626,6 @@ export class GameEngine {
       // Voluntary single draw
       const [card] = this.drawFromDeck(playerId, 1);
       if (!card) return this.emptyDeckPass(playerId);
-      this.tintIfGoblin(card);
       s.turnState.drew = true;
       this.emit('draw:voluntary', {
         playerId,
@@ -1630,7 +1667,7 @@ export class GameEngine {
     while (this.state.deck.length > 0) {
       const c = this.state.deck.pop()!;
       p.hand.push(c);
-      this.tintIfGoblin(c);
+      this.tintIfGoblin(c, playerId);
       draws += 1;
       this.onPlayerDrew(playerId);
       if (this.mainMatch(c) && !this.blockedReason(playerId, c)) {
