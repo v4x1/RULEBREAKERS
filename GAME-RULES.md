@@ -148,6 +148,10 @@ auto-activate.
   their hand during the think pause and then hold their pick, so they are watchable too.
 - Gestures never bump the game version and never decide a move; they are throttled in the
   client store so a pointer crossing a fan is one event, not dozens.
+- **Bots move at a readable pace.** A bot beat is 1.6–2.5s per step, and 2.2–3.0s after
+  anything that changed the table (a rule, curse, reward or chaos card). The old ~1s beat
+  turned a multi-step bot turn — card, rule, curse tick, forced draw — into one motion you
+  could not follow.
 - **A finish wins first, and exchanges happen among everyone else.** Playing Swap Hands,
   Steal One or Total Exchange as your last card still ends the round in your favour: the
   win is settled the instant your hand is empty, *before* any rule effect runs. Only then

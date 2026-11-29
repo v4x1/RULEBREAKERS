@@ -35,22 +35,34 @@ const WEBP = { quality: 82, effort: 6 };
 /* ------------------------------------------------------------------ */
 /* Where things sit on the sheet, as fractions of the card            */
 /* ------------------------------------------------------------------ */
-/** The well the glyph goes in, above the text rails. */
-const ART = { w: 0.82, top: 0.115, h: 0.545 };
+/**
+ * The well the glyph goes in.
+ *
+ * One box, used both to scale the art and to place it. That matters: fitting to
+ * one rectangle and centring on another is how the art ended up hanging under
+ * the name rail. The well is the clear area between the painted frame and the
+ * text panel — above 68.3%, where the panel starts — minus the chip, and it is
+ * shallower on break cards because they carry the CURSE / REWARD / CHAOS pill.
+ */
+const WELL = { x0: 0.085, x1: 0.915, top: 0.115, bottom: 0.66 };
+/** Break cards lose the bottom of the well to the kind chip. */
+const WELL_CHIP_BOTTOM = 0.588;
+
 /**
  * The name rail and the rule-text rail.
  *
  * Measured off the supplied panel overlay rather than guessed: the panel is
- * opaque art, so every pixel of text placed by eye landed on a rail edge.
- * The overlay spans 68.2–94.6% of the card and is split by a notch at 77.4%:
- * the name goes in the upper rail, the rule text in the lower one.
+ * opaque art, so every pixel of text placed by eye landed on a rail edge. The
+ * overlay spans 68.3-94.5% of the card and is split by a notch at 77.4%: the
+ * name goes in the upper rail, the rule text in the lower one.
  */
 const NAME_RAIL = { mid: 0.727, x0: 0.09, x1: 0.91 };
 const TEXT_RAIL = { top: 0.782, bottom: 0.942, x0: 0.10, x1: 0.90 };
-/** Action cards use a single narrower nameplate (80.5–90.5%). */
+/** Action cards use a single narrower nameplate (80.5-90.5%). */
 const ACTION_RAIL = { mid: 0.855 };
 /** Curse / reward / chaos all share one pill above the name rail. */
 const KIND_CHIP = { mid: 0.638, size: 0.026 };
+
 
 /**
  * The CURSE / REWARD / CHAOS chip, printed into the art.
@@ -207,32 +219,84 @@ async function bodySvg(text, fill = '#f2e9ff') {
   return best;
 }
 
-/** Scalars are printed huge in the well, the way the number glyphs are. */
-async function glyphBuffer(file, box) {
-  return sharp(path.join(CARDS, file))
+/**
+ * The glyph, cropped to its own ink and scaled to fill `box`.
+ *
+ * Two steps, both load-bearing: `trim` throws away the empty canvas around the
+ * drawing (which is what made the numbers sit off-centre — their ink is offset
+ * within the sheet), then the trimmed art is fitted to the well. The result is
+ * centred on its own bounds, so a lopsided glyph is centred on what you can
+ * see rather than on a bounding box you cannot.
+ */
+async function glyphLayer(file, box) {
+  const cropped = await sharp(path.join(CARDS, file))
+    .trim({ threshold: 8 })
+    .png()
+    .toBuffer();
+  const fitted = await sharp(cropped)
     .resize(box.w, box.h, { fit: 'inside', withoutEnlargement: false })
     .png()
     .toBuffer();
+  const meta = await sharp(fitted).metadata();
+  // Centre inside the SAME box the art was fitted to.
+  return {
+    input: fitted,
+    left: Math.round(box.x + (box.w - meta.width) / 2),
+    top: Math.round(box.y + (box.h - meta.height) / 2),
+  };
 }
 
 /**
  * A big printed numeral, for cards with no glyph art of their own.
  *
- * Drawn the way the supplied numbers are: cracked white stone, dark outline,
- * a dark edge dropping away to the right.
+ * Drawn the way the supplied numbers are: cracked white stone, a dark outline,
+ * and a dark edge dropping away to the right. Centred in the same well as every
+ * other glyph, so a Void 11 sits exactly where a 7 would.
  */
-function numeralSvg(numeral) {
-  const box = { w: W * ART.w, h: H * ART.h };
-  // Two digits are wider than they are tall; fit the well, not the height.
-  const px = Math.round(Math.min(box.h * 0.86, (box.w * 0.92) / (numeral.length * 0.62)));
-  const cy = H * ART.top + box.h / 2;
-  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    <text x="${W / 2 + 5}" y="${cy + px * 0.3 + 9}" text-anchor="middle" font-family="${FONT}"
-      font-size="${px}" font-weight="bold" fill="#2a0b3a" opacity="0.85">${esc(numeral)}</text>
-    <text x="${W / 2}" y="${cy + px * 0.3}" text-anchor="middle" font-family="${FONT}"
-      font-size="${px}" font-weight="bold" fill="#efe6ff" stroke="#1b0b2b"
-      stroke-width="${Math.round(px * 0.055)}" paint-order="stroke">${esc(numeral)}</text>
+async function numeralLayer(numeral) {
+  const box = wellBox(false);
+  // Draw it big, then measure and fit — estimating a digit's advance width from
+  // a character count is how "11" ended up wider than the card's frame.
+  const px = Math.round(box.h);
+  const grad = (id, from, to) =>
+    `<linearGradient id="${id}" x1="0" y1="0" x2="0.35" y2="1">
+       <stop offset="0%" stop-color="${from}"/><stop offset="52%" stop-color="${from}"/>
+       <stop offset="60%" stop-color="${to}"/><stop offset="100%" stop-color="${to}"/>
+     </linearGradient>`;
+  const svg = `<svg width="${W * 3}" height="${H * 3}" xmlns="http://www.w3.org/2000/svg">
+    <defs>${grad('stone', '#f4ecff', '#cbb8ea')}${grad('edge', '#4b2372', '#2a0b3a')}</defs>
+    <g transform="translate(${W * 1.5} ${H * 1.5})">
+      <!-- the dark block that drops away to the right, like the glyphs -->
+      <text x="${px * 0.13}" y="${px * 0.46}" text-anchor="middle" font-family="${FONT}"
+        font-size="${px * 1.42}" font-weight="bold" fill="url(#edge)">${esc(numeral)}</text>
+      <!-- the face -->
+      <text x="0" y="${px * 0.34}" text-anchor="middle" font-family="${FONT}"
+        font-size="${px * 1.42}" font-weight="bold" fill="url(#stone)" stroke="#1b0b2b"
+        stroke-width="${Math.round(px * 0.055)}" paint-order="stroke">${esc(numeral)}</text>
+    </g>
   </svg>`;
+  const trimmed = await sharp(Buffer.from(svg)).trim({ threshold: 6 }).png().toBuffer();
+  const fitted = await sharp(trimmed)
+    .resize(box.w, box.h, { fit: 'inside', withoutEnlargement: false })
+    .png()
+    .toBuffer();
+  const meta = await sharp(fitted).metadata();
+  return {
+    input: fitted,
+    left: Math.round(box.x + (box.w - meta.width) / 2),
+    top: Math.round(box.y + (box.h - meta.height) / 2),
+  };
+}
+
+/** The well, in pixels, for a card that has (or lacks) a kind chip. */
+function wellBox(withChip) {
+  const bottom = withChip ? WELL_CHIP_BOTTOM : WELL.bottom;
+  return {
+    x: Math.round(W * WELL.x0),
+    y: Math.round(H * WELL.top),
+    w: Math.round(W * (WELL.x1 - WELL.x0)),
+    h: Math.round(H * (bottom - WELL.top)),
+  };
 }
 
 async function buildFace({
@@ -251,22 +315,14 @@ async function buildFace({
   const layers = [];
 
   if (glyph) {
-    const g = await glyphBuffer(glyph, {
-      w: Math.round(W * ART.w),
-      h: Math.round(H * ART.h),
-    });
-    const meta = await sharp(g).metadata();
-    layers.push({
-      input: g,
-      left: Math.round((W - meta.width) / 2),
-      // sit the art in the well, a touch above centre so it clears the rails
-      top: Math.round(H * ART.top + (H * ART.h - meta.height) / 2),
-    });
+    layers.push(await glyphLayer(glyph, wellBox(!!chip)));
+  }
+  if (numeral) {
+    layers.push(await numeralLayer(numeral));
   }
 
   const parts = [];
   if (chip) parts.push(kindChipSvg(chip.label, chip.color));
-  if (numeral) parts.push(numeralSvg(numeral));
   if (title) parts.push(titleSvg(title, titleRail ?? NAME_RAIL.mid, titleOpts));
   if (text) parts.push(await bodySvg(text, bodyFill));
   if (parts.length) {
