@@ -1,14 +1,14 @@
-# Cloudflare Pages deployment.
+# Cloudflare Pages.
 #
-# Build the client with VITE_LOCAL_MODE=1 (see .github/workflows) or set
-# VITE_SERVER_URL to point at a real game server.
+#   Build command:        npm run build:pages
+#   Build output dir:     dist
 #
-#   Build command:      npm run build:pages
-#   Build output dir:   dist
+# These two values must match the Cloudflare dashboard. Publishing the
+# repository root instead of dist/ is what serves the raw source tree and
+# produces a blank page ("Failed to fetch .../src/main.tsx").
 #
-# Rooms are hosted in the tab that creates them and mirrored to other tabs via
-# BroadcastChannel, so no server is required for same-device play. True
-# cross-device multiplayer needs the Node server (npm start) somewhere else.
+# build:pages runs scripts/check-dist.mjs after the build, so a deploy that
+# would ship raw sources fails instead of going live.
 name = "rulebreakers"
 pages_build_output_dir = "dist"
 compatibility_date = "2025-11-01"
