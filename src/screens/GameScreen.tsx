@@ -87,6 +87,9 @@ function fanStyle(index: number, count: number, pointed: 'hover' | 'holding' | n
     ['--r' as string]: `${rot}deg`,
     ['--l' as string]: `${lift}px`,
     ['--pointed' as string]: pointed ? '1' : '0',
+    // Only a *held* card rises. Pointing at one rings it and brings it forward,
+    // but must not look like a play.
+    ['--hold' as string]: pointed === 'holding' ? '1' : '0',
     marginLeft: index === 0 ? 0 : -slice,
     zIndex: pointed ? 20 : index,
   };

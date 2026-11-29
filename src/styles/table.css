@@ -1368,12 +1368,12 @@
 }
 .opponent-hand .card-back {
   transform-origin: 50% 90%;
-  /* `--l` is the card's place in the arch, `--pointed` is the card being
-     chosen: it rises out of the fan and grows a little, which is the whole
-     point — you should be able to see somebody pick a card from across the
-     table without seeing which one. */
-  transform: translateY(calc(var(--l, 0px) - var(--pointed, 0) * 12px))
-    rotate(var(--r, 0deg)) scale(calc(1 + var(--pointed, 0) * 0.1));
+  /* `--l` is the card's place in the arch. A card somebody is *holding* rises
+     out of the fan, but merely pointing at one does not move it: the lift and
+     the grow read as a play from across the table, and a play is the only
+     thing that should look like one. Hover shows as a ring instead, below. */
+  transform: translateY(calc(var(--l, 0px) - var(--hold, 0) * 12px))
+    rotate(var(--r, 0deg)) scale(calc(1 + var(--hold, 0) * 0.1));
   transition:
     transform 0.2s var(--ease-bounce),
     box-shadow 0.2s ease,
@@ -1914,11 +1914,13 @@
   cursor: pointer;
   outline: none;
 }
+/* Pointing at a card to steal rings it; it does not leap out of the hand.
+   Picking one (below) is the move, and that is where the motion belongs. */
 .steal-card:hover,
 .steal-card:focus-visible,
 .steal-card.is-hover {
-  transform: translateY(calc(var(--lift, 0px) - 22px)) rotate(var(--r, 0deg)) scale(1.12);
-  filter: brightness(1.1);
+  transform: translateY(var(--lift, 0px)) rotate(var(--r, 0deg));
+  filter: brightness(1.12);
 }
 .steal-card:hover .card,
 .steal-card:focus-visible .card,

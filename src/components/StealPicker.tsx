@@ -69,10 +69,7 @@ export function StealPicker({ targetName, count, reason, onPick, busy }: StealPi
                 role="option"
                 aria-selected={isPicked}
                 tabIndex={0}
-                onMouseEnter={() => {
-                  setHovered(i);
-                  audio.play('card');
-                }}
+                onMouseEnter={() => setHovered(i)}
                 onMouseLeave={() => setHovered((h) => (h === i ? null : h))}
                 onFocus={() => setHovered(i)}
                 onBlur={() => setHovered((h) => (h === i ? null : h))}

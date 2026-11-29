@@ -143,6 +143,8 @@ auto-activate.
   the seat, so cards get smaller rather than disappear.
 - **You can watch someone choose.** A player's hand reports a *gesture*: which position
   they are pointing at and whether they are hovering (reading) or holding (committed).
+  Pointing never moves a card: a lift across the table reads as a play. Only a
+  held card rises.
   The wire carries `{ at, of, kind }` and nothing else — no defId, no colour, no number —
   so other clients lift a plain card back and learn nothing about its face. Bots sweep
   their hand during the think pause and then hold their pick, so they are watchable too.
