@@ -426,12 +426,22 @@ const ERROR_MESSAGES: Record<string, string> = {
   // A code can only resolve between tabs of the same site in the same browser.
   // With no other tab open, the code cannot exist here no matter how it is
   // typed — saying "wrong code" would send the player hunting for a typo.
+  //
+  // This is the message you get when a friend in another country sends you a
+  // code: the room does exist, on THEIR browser. Nothing here can reach it, and
+  // no amount of re-typing will help. Say that, name this site, and name the one
+  // thing that fixes it (a deployed game server), instead of suggesting the
+  // player open a tab they are already looking at.
   SOLO_TAB:
-    'That code can only find a room in another tab of this same browser. Open the lobby tab here — a different browser or device needs the game server.',
+    'No room by that code on this site. Codes here only reach other tabs of this same browser — your friend\u2019s room is real, but it is on a different device, and only a deployed game server can connect the two (see DEPLOY-SERVER.md).',
   GAME_IN_PROGRESS: 'That match has already started.',
   ROOM_FULL: `That room is full (${MAX_PLAYERS} players).`,
   NAME_TAKEN: 'Someone there already has that name.',
-  TIMEOUT: 'The server did not answer. Try again.',
+  TIMEOUT: 'The game server did not answer. Try again in a moment.',
+  // Configured server, but the browser has no connection to it (down, sleeping,
+  // or blocked). This is not a bad room code, and must never look like one.
+  SERVER_OFFLINE:
+    'Cannot reach the game server. It may be starting up or offline — that is a server problem, not a wrong room code.',
   NOT_IN_ROOM: 'You are not in that room anymore.',
   NOT_HOST: 'Only the host can do that.',
   // Local / cross-tab transport failures. These are codes, never copy.
