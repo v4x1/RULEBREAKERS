@@ -18,6 +18,7 @@
  * a substitute for a deployed server (different devices, different people), and
  * the app says so.
  */
+import { LocalHost } from './localHost';
 import type { ClientGameState, GameEvent, RoomLobbyState } from '../../shared/types';
 
 type Listener = (...args: unknown[]) => void;
@@ -34,16 +35,24 @@ export interface PeerSocketLike {
 /** Envelope exchanged between tabs. */
 type Message =
   | { kind: 'hello'; tabId: string; hasLeader: boolean }
-  | { kind: 'intent'; reqId: string; tabId: string; event: string; payload: unknown }
+  | { kind: 'intent'; reqId: string; tabId: string; event: string; payload: unknown; room: string | null }
   | { kind: 'ack'; reqId: string; result: unknown }
   | { kind: 'event'; event: string; payload: unknown; room: string | null; to: string | null }
-  | { kind: 'claim'; tabId: string; at: number }
+  | { kind: 'claim'; tabId: string; code: string; at: number }
   | { kind: 'room-query'; tabId: string; code: string; reqId: string }
-  | { kind: 'room-answer'; reqId: string; found: boolean }
+  | { kind: 'room-answer'; tabId: string; reqId: string; found: boolean; holding: boolean }
   | { kind: 'snapshot-request'; tabId: string }
-  | { kind: 'snapshot'; tabId: string; rooms: unknown[] };
+  | { kind: 'snapshot'; tabId: string; state: unknown }
+  | { kind: 'claimed'; tabId: string };
 
 const CHANNEL = 'rulebreakers-local';
+
+/** The room code an intent is aimed at, if it is room-scoped. */
+function codeOf(payload: unknown): string {
+  return String((payload as { code?: unknown } | undefined)?.code ?? '')
+    .toUpperCase()
+    .trim();
+}
 
 export interface PeerDeps {
   /** The authoritative host, present only on the leader tab. */
@@ -70,7 +79,14 @@ export class PeerHost implements PeerSocketLike {
   private bc: BroadcastChannel | null = null;
   private listeners = new Map<string, Set<Listener>>();
   private tabId: string;
-  private isLeader = false;
+  /**
+   * Rooms THIS tab serves. Leadership is per room, not per browser: a single
+   * global authority meant creating a second room froze the first one, and a
+   * tab that had once been an authority answered joins for rooms it did not
+   * hold. Both were player-visible ("No room with that code" for a room on
+   * screen).
+   */
+  private serving = new Set<string>();
   private isConnected = false;
   /** reqId -> resolve */
   private pending = new Map<string, (r: unknown) => void>();
@@ -85,7 +101,13 @@ export class PeerHost implements PeerSocketLike {
   private mirror: unknown = undefined;
   private mirrorTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending reply to "does this room exist anywhere?". */
-  private roomAnswer: ((found: boolean) => void) | null = null;
+  private roomAnswer: ((reply: { found: boolean; holding: boolean }) => void) | null = null;
+
+  /** True when this tab is able to answer intents locally (it runs the host). */
+  private forwarder = false;
+  private get isLeader(): boolean {
+    return this.forwarder;
+  }
 
   constructor(private deps: PeerDeps = {}) {
     this.tabId = deps.tabId ?? Math.random().toString(36).slice(2, 10);
@@ -115,12 +137,19 @@ export class PeerHost implements PeerSocketLike {
       : undefined;
     const payload = args[0];
 
-    if (this.isLeader) {
-      // Leader handles its own intents directly.
+    const code = codeOf(payload);
+    // Answer locally only for rooms this tab serves. Anything else belongs to
+    // another tab (or to nobody), so it must be asked rather than assumed.
+    // `room:create` and `room:rejoin` are always ours to answer: the first
+    // makes a room, the second asks whether a remembered one is still valid.
+    if (
+      this.isLeader &&
+      (event === 'room:create' || event === 'room:rejoin' || !code || this.serving.has(code))
+    ) {
       this.runLeaderIntent(event, payload, ack);
       return this;
     }
-    this.sendIntent(event, payload, ack);
+    void this.routeJoin(event, payload, code, ack);
     return this;
   }
 
@@ -156,15 +185,31 @@ export class PeerHost implements PeerSocketLike {
 
   // -------------------------------------------------------------- leader
 
-  becomeLeader(snapshot?: unknown) {
-    if (this.isLeader || !this.deps.leaderLike) return;
-    this.isLeader = true;
-    const leader = this.deps.leaderLike!;
+  becomeLeader() {
+    if (!this.deps.leaderLike) return;
+    this.forwarder = true;
+    this.startForwarding();
+  }
 
-    if (snapshot !== undefined) leader.importState?.(snapshot);
-    // Tell any other tab this one now owns the rooms, so a second claim cannot
-    // fork the game into two authorities.
-    this.bc?.postMessage({ kind: 'claim', tabId: this.tabId, at: Date.now() } satisfies Message);
+  /** Serve `code` from this tab, adopting the mirrored tables that hold it. */
+  private adopt(code: string) {
+    if (!this.mirror || !this.deps.leaderLike?.importState) return false;
+    this.deps.leaderLike.importState(this.mirror);
+    this.becomeLeader();
+    this.serving.add(code);
+    this.bc?.postMessage({ kind: 'claim', tabId: this.tabId, code, at: Date.now() } satisfies Message);
+    return true;
+  }
+
+  /** Tell the other tabs this tab now serves `code`. */
+  private announce(code: string) {
+    this.serving.add(code);
+    this.bc?.postMessage({ kind: 'claim', tabId: this.tabId, code, at: Date.now() } satisfies Message);
+  }
+
+  private startForwarding() {
+    if (this.stopLeaderForwarding || !this.deps.leaderLike) return;
+    const leader = this.deps.leaderLike;
 
     // Private state is addressed per client; forward it to the owning tab.
     const router = (clientId: string, event: string, payload: unknown) => {
@@ -189,7 +234,7 @@ export class PeerHost implements PeerSocketLike {
         this.bc?.postMessage({
           kind: 'snapshot',
           tabId: this.tabId,
-          rooms: (leader.exportState?.() ?? []) as unknown[],
+          state: leader.exportState?.() ?? null,
         } satisfies Message);
       }, 120);
     };
@@ -223,6 +268,10 @@ export class PeerHost implements PeerSocketLike {
     const answer = (result: unknown) => {
       // Track our own room/player so broadcasts are filtered correctly.
       this.absorbBinding(result);
+      // Serving is a property of the transport, not something every caller has
+      // to remember: creating a room here means this tab now serves it.
+      const created = (result as { room?: { code?: string } } | undefined)?.room?.code;
+      if (event === 'room:create' && created) this.announce(created.toUpperCase().trim());
       ack?.(result);
     };
     if (leader.emitAs) leader.emitAs(this.tabId, event, [payload, answer]);
@@ -237,28 +286,28 @@ export class PeerHost implements PeerSocketLike {
 
   // -------------------------------------------------------------- follower
 
-  private async sendIntent(event: string, payload: unknown, ack?: (r: unknown) => void) {
-    let res = await this.rawIntent(event, payload);
-    const failure = (res as { error?: string } | undefined)?.error;
-
-    // Joining needs a different question first. "Nobody answered" usually means
-    // the code is simply wrong, not that a host died — so ask whether any tab
-    // actually holds this room before saying either thing.
-    if (event === 'room:join' && (failure === 'LEADER_GONE' || failure === 'ROOM_NOT_FOUND')) {
-      const exists = await this.askIfRoomExists(String((payload as { code?: unknown })?.code ?? ''));
-      if (!exists) return ack?.({ ok: false, error: 'ROOM_NOT_FOUND' });
+  /**
+   * Ask the browser who serves this room, then send the intent there.
+   *
+   * A join asks the room question first: if nobody holds the code, it is simply
+   * wrong and the player is told so at once instead of after a timeout. If a
+   * tab holds it without serving it, it takes over and the intent is retried
+   * against a live authority rather than a frozen room.
+   */
+  private async routeJoin(event: string, payload: unknown, code: string, ack?: (r: unknown) => void) {
+    if (event === 'room:join' && code) {
+      const outcome = await this.askWhoServes(code);
+      if (outcome === 'none') return ack?.({ ok: false, error: 'ROOM_NOT_FOUND' });
+      if (outcome === 'adopted') await this.waitForClaim(1500);
     }
-
-    if (failure === 'LEADER_GONE' || failure === 'ROOM_NOT_FOUND') {
-      // The room's tab may have closed or reloaded. Try to take the game over
-      // before telling the player the room is gone.
-      if (await this.recoverByElection()) {
-        if (this.isLeader) {
-          this.runLeaderIntent(event, payload, ack);
-          return;
-        }
-        res = await this.rawIntent(event, payload);
-      }
+    const res = await this.rawIntent(event, payload);
+    const failure = (res as { error?: string } | undefined)?.error;
+    // The serving tab may have closed between the question and the intent.
+    if (event === 'room:join' && failure === 'LEADER_GONE') {
+      const outcome = await this.askWhoServes(code);
+      if (outcome === 'none') return ack?.({ ok: false, error: 'ROOM_NOT_FOUND' });
+      if (outcome === 'adopted') await this.waitForClaim(1500);
+      return ack?.(await this.rawIntent(event, payload));
     }
     ack?.(res);
   }
@@ -269,28 +318,54 @@ export class PeerHost implements PeerSocketLike {
       const reqId = `${this.tabId}:${Math.random().toString(36).slice(2, 8)}`;
       if (!this.bc) return resolve({ ok: false, error: 'NO_LEADER' });
       const timer = setTimeout(() => {
-        if (this.pending.delete(reqId)) resolve({ ok: false, error: 'LEADER_GONE' });
+        if (!this.pending.delete(reqId)) return;
+        // Nobody answered. If we mirrored this room's tables, take it over and
+        // answer the intent ourselves; otherwise report the authority gone.
+        // Every path must resolve: a hanging promise freezes the player's UI.
+        void this.recover(event, payload).then((adopted) => {
+          if (adopted) this.runLeaderIntent(event, payload, (r) => resolve(r));
+          else resolve({ ok: false, error: 'LEADER_GONE' });
+        });
       }, timeoutMs);
       this.pending.set(reqId, (r) => {
         clearTimeout(timer);
         resolve(r);
       });
-      this.bc.postMessage({ kind: 'intent', reqId, tabId: this.tabId, event, payload } satisfies Message);
+      this.bc.postMessage({
+        kind: 'intent',
+        reqId,
+        tabId: this.tabId,
+        event,
+        payload,
+        // Scenes carry no code (lobby:ready is a boolean), so name the room the
+        // intent belongs to; the serving tab filters on it.
+        room: codeOf(payload) || this.room,
+      } satisfies Message);
     });
   }
 
-  /** Ask any live authority whether it holds this room. */
-  private askIfRoomExists(code: string): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      if (!this.bc) return resolve(false);
+  /**
+   * Ask whether any tab holds this room, and adopt it here if one holds it
+   * without serving it.
+   */
+  private askWhoServes(code: string): Promise<'served' | 'adopted' | 'none'> {
+    return new Promise((resolve) => {
+      if (!this.bc) return resolve('none');
+      let best: 'served' | 'adopted' | 'none' = 'none';
       const reqId = `${this.tabId}:${Math.random().toString(36).slice(2, 8)}`;
-      const timer = setTimeout(() => {
-        this.roomAnswer = null;
-        resolve(false);
-      }, 600);
-      this.roomAnswer = (found) => {
+      const finish = () => {
         clearTimeout(timer);
-        resolve(found);
+        this.roomAnswer = null;
+        resolve(best);
+      };
+      const timer = setTimeout(finish, 700);
+      this.roomAnswer = (reply) => {
+        if (!reply.found) return;
+        // Someone serves it, or we just adopted it ourselves: either way stop
+        // waiting for a better answer.
+        if (reply.holding) best = 'adopted';
+        else best = 'served';
+        finish();
       };
       this.bc.postMessage({
         kind: 'room-query',
@@ -301,35 +376,40 @@ export class PeerHost implements PeerSocketLike {
     });
   }
 
-  /**
-   * The authority is gone (its tab was closed or reloaded). Ask the room's tab
-   * for its tables; if one answers we adopt them and continue the game.
-   */
-  private async recoverByElection() {
-    if (this.isLeader || !this.bc) return false;
-
-    // Ask a live authority first (in case we joined a room but the host is
-    // still around), then fall back to our mirror of the departed one.
-    this.bc.postMessage({ kind: 'snapshot-request', tabId: this.tabId } satisfies Message);
-    const live = await new Promise<unknown>((resolve) => {
-      const onSnap = (data: unknown) => {
-        const msg = data as Message;
-        if (msg?.kind !== 'snapshot' || msg.tabId === this.tabId) return;
-        this.bc?.removeEventListener('message', onSnap as never);
-        resolve(msg.rooms);
+  /** Wait for a handover we triggered to finish. */
+  private waitForClaim(ms: number): Promise<boolean> {
+    if (!this.bc) return Promise.resolve(false);
+    const bc = this.bc;
+    return new Promise((resolve) => {
+      const finish = (done: boolean) => {
+        clearTimeout(timer);
+        bc.removeEventListener('message', onMsg as never);
+        resolve(done);
       };
-      this.bc!.addEventListener('message', onSnap as never);
-      setTimeout(() => {
-        this.bc?.removeEventListener('message', onSnap as never);
-        resolve(undefined);
-      }, 500);
+      const onMsg = (e: MessageEvent<Message>) => {
+        if (e.data?.kind === 'claimed') finish(true);
+      };
+      const timer = setTimeout(() => finish(false), ms);
+      bc.addEventListener('message', onMsg as never);
     });
-
-    const snapshot = live ?? this.mirror;
-    if (snapshot === undefined) return false;
-    this.becomeLeader(snapshot);
-    return this.isLeader;
   }
+
+  /**
+   * The tab serving an intent's room has gone. If we mirror its tables, take
+   * the room over and answer the intent ourselves instead of failing.
+   */
+  private async recover(event: string, payload: unknown): Promise<boolean> {
+    const code = codeOf(payload) || this.room;
+    if (!code || !this.mirror || !this.deps.leaderLike?.importState) return false;
+    const holds = (this.mirror as { rooms?: { code?: string }[] })?.rooms?.some((r) => r.code === code);
+    if (!holds) return false;
+    this.deps.leaderLike.importState(this.mirror);
+    this.becomeLeader();
+    this.announce(code);
+    this.runLeaderIntent(event, payload, undefined);
+    return true;
+  }
+
 
   private onMessage(msg: Message) {
     if (!msg) return;
@@ -338,50 +418,46 @@ export class PeerHost implements PeerSocketLike {
         break;
 
       case 'room-query': {
-        // A peer is asking whether this room still exists — which means it
-        // already failed to reach an authority. Answer from authority if we are
-        // it, otherwise from the mirror we hold for a host that is gone.
-        const mirrored = (this.mirror as { rooms?: { code: string }[] } | undefined)?.rooms?.some(
+        // Do we hold this room? Our own table is the truth if we serve it;
+        // otherwise our mirror is, because adopting it is what happens next.
+        if (this.serving.has(msg.code)) {
+          this.bc?.postMessage({
+            kind: 'room-answer', tabId: this.tabId, reqId: msg.reqId, found: true, holding: false,
+          } satisfies Message);
+          break;
+        }
+        const holds = (this.mirror as { rooms?: { code?: string }[] } | null)?.rooms?.some(
           (r) => r.code === msg.code,
         );
-        let found = false;
-        if (this.isLeader) {
-          const rooms = (this.deps.leaderLike?.exportState?.() ?? {}) as {
-            rooms?: { code: string }[];
-          };
-          found = Boolean(rooms.rooms?.some((r) => r.code === msg.code));
-        } else if (mirrored) {
-          found = true;
-          // We hold the room but nobody is serving it: take over now, so the
-          // asker's retry lands on a live authority instead of failing again.
-          this.becomeLeader(this.mirror);
-        }
-        if (found) {
-          this.bc?.postMessage({ kind: 'room-answer', reqId: msg.reqId, found } satisfies Message);
-        }
+        if (!holds) break; // silence: someone else may hold it
+
+        // Holding but not serving: the intent that follows would go unanswered.
+        // Adopt it, and answer only now that the tables are live here.
+        if (!this.adopt(msg.code)) break;
+        this.bc?.postMessage({
+          kind: 'room-answer', tabId: this.tabId, reqId: msg.reqId, found: true, holding: true,
+        } satisfies Message);
+        this.bc?.postMessage({ kind: 'claimed', tabId: this.tabId } satisfies Message);
         break;
       }
 
       case 'room-answer':
-        if (this.isLeader) break;
-        this.roomAnswer?.(msg.found);
-        this.roomAnswer = null;
+        if (msg.tabId === this.tabId) break;
+        this.roomAnswer?.({ found: msg.found, holding: msg.holding });
         break;
 
       case 'claim':
-        // Another tab took over the rooms; stop acting as an authority.
-        if (msg.tabId !== this.tabId && this.isLeader) {
-          this.isLeader = false;
-          this.stopLeaderForwarding?.();
-          this.stopLeaderForwarding = null;
-        }
+        // Another tab now serves that room. Give up only that room — a second
+        // room in another tab must not freeze the one hosted here.
+        if (msg.tabId === this.tabId) break;
+        this.serving.delete(msg.code);
         break;
 
       case 'snapshot': {
         if (msg.tabId === this.tabId) return;
         // Keep the newest authoritative tables. If that tab disappears, this
         // is what lets us carry the game on instead of ending it.
-        this.mirror = msg.rooms;
+        this.mirror = msg.state;
         break;
       }
 
@@ -390,13 +466,15 @@ export class PeerHost implements PeerSocketLike {
         this.bc?.postMessage({
           kind: 'snapshot',
           tabId: this.tabId,
-          rooms: (this.deps.leaderLike?.exportState?.() ?? []) as unknown[],
+          state: this.deps.leaderLike?.exportState?.() ?? null,
         } satisfies Message);
         break;
       }
 
       case 'intent': {
         if (!this.isLeader || msg.tabId === this.tabId) return;
+        const target = msg.room ?? codeOf(msg.payload);
+        if (target && msg.event !== 'room:rejoin' && msg.event !== 'room:create' && !this.serving.has(target)) return;
         const leader = this.deps.leaderLike!;
         const answer = (result: unknown) => {
           this.bc?.postMessage({ kind: 'ack', reqId: msg.reqId, result } satisfies Message);
@@ -409,14 +487,16 @@ export class PeerHost implements PeerSocketLike {
       }
 
       case 'ack':
-        if (this.isLeader) return;
+        if (this.isLeader && this.pending.size === 0) return;
         this.pending.get(msg.reqId)?.(msg.result);
         this.pending.delete(msg.reqId);
         this.absorbBinding(msg.result);
         break;
 
       case 'event':
-        if (this.isLeader) return;
+        // A serving tab relays other tabs' events; it never consumes them.
+        // (Only the private-state relay legitimately returns to its sender.)
+        if (this.isLeader && msg.to === null) return;
         // Addressed to one client: ignore unless that client is this tab.
         if (msg.to && msg.to !== this.tabId) return;
         if (msg.room && this.room && msg.room !== this.room) return;
@@ -437,6 +517,30 @@ export class PeerHost implements PeerSocketLike {
     if (!set) return;
     for (const fn of [...set]) fn(...args);
   }
+}
+
+/**
+ * Build the cross-tab transport for this tab.
+ *
+ * Production and tests must construct it through here. They used to build it
+ * separately, and production forgot half the hooks — which is how the recovery
+ * code passed every test while being dead in the shipped app.
+ */
+export function createPeerHost(tabId = `tab-${Math.random().toString(36).slice(2, 10)}`): PeerHost {
+  const local = new LocalHost(tabId);
+  return new PeerHost({
+    tabId,
+    leaderLike: {
+      emit: (e: string, ...a: unknown[]) => local.emit(e, ...a),
+      emitAs: (id: string, e: string, a: unknown[]) => local.emitAs(id, e, a),
+      setRoute: (fn: ((clientId: string, event: string, payload: unknown) => void) | null) =>
+        local.setRoute(fn),
+      on: (e: string, fn: (...args: never[]) => void) => local.on(e, fn as never),
+      off: (e: string, fn?: (...args: never[]) => void) => local.off(e, fn as never),
+      exportState: () => local.exportState(),
+      importState: (snapshot: unknown) => local.importState(snapshot),
+    },
+  });
 }
 
 export type { ClientGameState, GameEvent };

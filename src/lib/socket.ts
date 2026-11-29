@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 import { LocalHost } from './localHost';
-import { PeerHost } from './peerHost';
+import { createPeerHost } from './peerHost';
 import type { ClientGameState, GameEvent, RoomLobbyState } from '../../shared/types';
 
 /**
@@ -25,7 +25,7 @@ export interface SocketLike {
   connect(): unknown;
   disconnect(): unknown;
   readonly connected: boolean;
-  /** Present on the cross-tab host: makes this tab authoritative for rooms. */
+  /** Present on the cross-tab host: lets this tab answer intents locally. */
   becomeLeader?(): void;
 }
 
@@ -70,18 +70,9 @@ export function getSocket(): SocketLike {
         // Tabs talk to each other, so a room code from one window works in
         // another. The tab that creates a room becomes the authority.
         // Each tab is its own client, so seats and hands stay distinct.
-        const tabId = `tab-${Math.random().toString(36).slice(2, 10)}`;
-        const local = new LocalHost(tabId);
-        socket = new PeerHost({
-          tabId,
-          leaderLike: {
-            emit: (e, ...a) => local.emit(e, ...a),
-            emitAs: (id, e, a) => local.emitAs(id, e, a),
-            setRoute: (fn) => local.setRoute(fn),
-            on: (e, fn) => local.on(e, fn),
-            off: (e, fn) => local.off(e, fn),
-          },
-        }).connect() as unknown as SocketLike;
+        // One factory, shared with the tests: a transport that differs between
+        // the suite and the browser is a transport nobody has tested.
+        socket = createPeerHost().connect() as unknown as SocketLike;
       } else {
         socket = new LocalHost().connect() as unknown as SocketLike;
       }
@@ -112,12 +103,13 @@ export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>>
   return new Promise((resolve) => {
     const s = getSocket();
     if (getMode() === 'local') {
-      // Creating a room makes this tab the authority for the other windows.
+      // Creating a room makes this tab serve it for the other windows, and
+      // announce it so a join from another window is routed here.
       if (event === 'room:create') s.becomeLeader?.();
       s.emit(event, payload, (res: Ack<unknown>) => {
-        const ack = (res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' };
-        // A join that succeeds means another tab already hosts the room.
-        resolve(ack);
+        // The transport itself marks a created room as served by this tab, so
+        // nothing here has to remember to. (It used to, and forgot.)
+        resolve((res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' });
       });
       return;
     }
