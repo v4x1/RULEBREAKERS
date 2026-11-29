@@ -642,6 +642,7 @@ export class GameEngine {
       title: label.toUpperCase(),
       text: `${this.player(playerId).name} draws ${cards.length} card${cards.length === 1 ? '' : 's'}.`,
       style: 'info',
+      payload: { from: 'deck', toId: playerId, count: cards.length },
     });
     return 'done';
   }
@@ -1026,6 +1027,7 @@ export class GameEngine {
         playerId,
         cardUid: played.uid,
         defId: def.id,
+        payload: { from: 'hand', fromId: playerId, to: 'discard' },
         title: def.category === 'action' ? 'ACTION ACTIVATED' : undefined,
         text:
           def.category === 'action'
@@ -1059,7 +1061,6 @@ export class GameEngine {
   ): 'resolved' | 'await-choice' {
     if (!action) return 'resolved';
     const s = this.state;
-    const p = this.player(playerId);
 
     if (action === 'skip') {
       this.emit('action:skip', {
@@ -1107,11 +1108,21 @@ export class GameEngine {
       return 'await-choice';
     }
 
-    // swap / steal need a target — skip the prompt when victory is at stake.
+    // swap / steal need a target.
     const others = this.activePlayers().filter((o) => o.id !== playerId);
     if (!others.length) return 'resolved';
-    if (p.hand.length === 0) {
-      // Playing your final card: never force an optional exchange.
+    if (this.isWinningCard(playerId)) {
+      /**
+       * The player has just gone out with an exchange card.
+       *
+       * This used to resolve silently — an exchange was skipped because it was
+       * "optional", which read as a bug and also meant the exchange simply
+       * never happened. It now happens: the win is settled first, so the empty
+       * hand cannot be swapped away, and then the rest of the table exchanges
+       * among themselves. That is the only reading where the card does what it
+       * says without stealing the win from the player who just earned it.
+       */
+      this.deferExchange(playerId, action, cardUid);
       return 'resolved';
     }
     const candidates = others.filter((o) => !this.hasRule(o.id, 'anti-theft') && o.hand.length > 0);
@@ -1124,8 +1135,27 @@ export class GameEngine {
       });
       return 'resolved';
     }
-    if (opts.targetId && candidates.some((c) => c.id === opts.targetId)) {
-      this.applySwapOrSteal(playerId, action, opts.targetId, cardUid);
+    /**
+     * Was a target actually named?
+     *
+     * This used to test `opts.targetId && …`, so a player with exactly one
+     * valid opponent who clicked Swap Hands without also naming them fell
+     * through to a "choose a target" prompt for a choice with a single answer —
+     * the card looked like it had fizzled. The single valid target is the
+     * choice; take it.
+     */
+    const chosenTarget =
+      opts.targetId && candidates.some((c) => c.id === opts.targetId)
+        ? opts.targetId
+        : candidates.length === 1
+          ? candidates[0].id
+          : undefined;
+    if (chosenTarget) {
+      if (action === 'steal') {
+        // A target alone is not enough any more: the card to take is chosen.
+        return this.askForStealCard(playerId, chosenTarget, cardUid);
+      }
+      this.applySwapOrSteal(playerId, action, chosenTarget, cardUid);
       return 'resolved';
     }
     this.setPending({
@@ -1137,6 +1167,142 @@ export class GameEngine {
       reason: action === 'swap' ? 'Choose who to swap hands with' : 'Choose who to steal from',
     });
     return 'await-choice';
+  }
+
+  /**
+   * Is the card just played this player's last? (i.e. they have gone out)
+   *
+   * True whether or not the win is granted yet: a blocked victory puts a card
+   * back in the hand, and this is only about "the hand is empty right now".
+   */
+  private isWinningCard(playerId: string): boolean {
+    const p = this.player(playerId);
+    return p.hand.length === 0 && !p.finished;
+  }
+
+  /**
+   * An exchange played as the final card.
+   *
+   * The player is out; their empty hand must not travel, so they are left alone
+   * and the *other* live players exchange — the same swap the card promises,
+   * with the winner already holding first place.
+   */
+  private deferExchange(playerId: string, action: ActionKind, cardUid?: string) {
+    /**
+     * A swap needs two people to trade with; a steal needs one to take from.
+     *
+     * This used to require two for both, so a three-player table where the last
+     * card was a Steal One got "nobody left to steal from" while an opponent was
+     * sitting there with a full hand.
+     */
+    const others = this.activePlayers().filter((o) => o.id !== playerId && !o.finished);
+    const need = action === 'swap' ? 2 : 1;
+    if (others.length < need) {
+      this.emit('effect:blocked', {
+        playerId,
+        title: 'NO EXCHANGE',
+        text: `Nobody left to ${action === 'swap' ? 'swap with' : 'steal from'} — the win stands.`,
+        style: 'info',
+      });
+      return;
+    }
+    if (action === 'swap') {
+      // Rotate the hands of everyone still playing, one seat along. The winner's
+      // empty hand stays with the winner.
+      const dir = this.state.direction;
+      const ordered = [...others].sort((a, b) => (dir === 1 ? a.seat - b.seat : b.seat - a.seat));
+      const hands = ordered.map((o) => o.hand);
+      ordered.forEach((o, i) => {
+        o.hand = hands[(i - 1 + hands.length) % hands.length];
+      });
+      for (const o of ordered) for (const c of o.hand) this.tintIfGoblin(c, o.id);
+      this.emit('action:swap', {
+        playerId,
+        title: 'SWAP HANDS',
+        text: `${this.player(playerId).name} went out — the rest of the table swapped hands.`,
+        style: 'info',
+        cardUid,
+      });
+      this.log(`${this.player(playerId).name} finished with Swap Hands; the remaining players swapped.`, 'info');
+    } else {
+      // Steal: the winner must not take the card — that would un-win them. The
+      // card moves between the players still in the match instead, richest to
+      // poorest, so the effect is visible without touching the placed player.
+      const byHand = [...others].sort((a, b) => b.hand.length - a.hand.length);
+      const from = byHand[0];
+      const to = byHand[byHand.length - 1];
+      if (!from.hand.length || from.id === to.id) return;
+      const i = this.rng.int(from.hand.length);
+      const [stolen] = from.hand.splice(i, 1);
+      to.hand.push(stolen);
+      this.tintIfGoblin(stolen, to.id);
+      this.emit('action:steal', {
+        playerId,
+        title: 'STEAL ONE',
+        text: `${this.player(playerId).name} went out — ${to.name} took a card from ${from.name}.`,
+        style: 'info',
+        cardUid,
+        payload: { fromId: from.id, toId: to.id },
+      });
+      this.log(`${this.player(playerId).name} finished with Steal One; ${to.name} took a card from ${from.name}.`, 'info');
+    }
+  }
+
+  /** Open the "pick a card out of their hand" prompt for a Steal One. */
+  private askForStealCard(
+    playerId: string,
+    targetId: string,
+    cardUid?: string,
+  ): 'await-choice' | 'resolved' {
+    const t = this.player(targetId);
+    if (!t.hand.length) return 'resolved';
+    this.setPending({
+      type: 'choose-hand-card',
+      playerId,
+      effect: 'steal',
+      sourceCardUid: cardUid,
+      targetId,
+      count: t.hand.length,
+      reason: `Pick a card from ${t.name}'s hand — you cannot see which is which`,
+    });
+    return 'await-choice';
+  }
+
+  /**
+   * Take the card at `index` out of the victim's hand.
+   *
+   * The index is all the client sends: it never sees the other hand, so the
+   * choice is genuinely blind. Out of range is clamped rather than thrown — a
+   * stale prompt must still complete the steal.
+   */
+  stealCardAt(playerId: string, targetId: string, index: number, cardUid?: string): ActionResult {
+    const p = this.player(playerId);
+    const t = this.player(targetId);
+    if (!t.hand.length) return { ok: false, error: 'That hand is empty' };
+    if (this.hasRule(targetId, 'anti-theft')) {
+      this.emit('effect:blocked', {
+        playerId: targetId,
+        title: 'ANTI-THEFT',
+        text: `${t.name} is protected.`,
+        style: 'reward',
+      });
+      return { ok: true };
+    }
+    const i = Math.max(0, Math.min(t.hand.length - 1, Math.floor(index)));
+    const [stolen] = t.hand.splice(i, 1);
+    p.hand.push(stolen);
+    this.tintIfGoblin(stolen, p.id);
+    this.emit('action:steal', {
+      playerId,
+      title: 'STEAL ONE',
+      text: `${p.name} picked a card out of ${t.name}'s hand.`,
+      style: 'info',
+      cardUid,
+      payload: { from: 'hand', fromId: t.id, toId: p.id, index: i, faceDown: true },
+    });
+    this.log(`${p.name} stole the card ${p.name} chose from ${t.name}.`);
+    this.touch();
+    return { ok: true };
   }
 
   private applySwapOrSteal(playerId: string, action: ActionKind, targetId: string, cardUid?: string) {
@@ -1161,6 +1327,7 @@ export class GameEngine {
         text: `${p.name} swapped hands with ${t.name}.`,
         style: 'info',
         cardUid,
+        payload: { fromId: p.id, toId: t.id, hands: true },
       });
       this.log(`${p.name} swapped hands with ${t.name}.`);
     } else {
@@ -1262,7 +1429,15 @@ export class GameEngine {
         return 'resolved';
       }
       case 'total-exchange': {
-        const active = this.activePlayers().filter((o) => !this.hasRule(o.id, 'anti-theft'));
+        /**
+         * Players still live. A player who has already gone out is not part of
+         * the rotation: including them put the played card into their empty
+         * hand, which is exactly the "a placed player got a hand back" bug —
+         * they finished with Total Exchange and then held seven cards.
+         */
+        const active = this.activePlayers().filter(
+          (o) => !o.finished && !this.hasRule(o.id, 'anti-theft'),
+        );
         if (active.length < 2) {
           this.emit('effect:blocked', {
             title: 'NO EXCHANGE',
@@ -1275,18 +1450,44 @@ export class GameEngine {
         const ordered = [...active].sort((a, b) =>
           dir === 1 ? a.seat - b.seat : b.seat - a.seat,
         );
-        const hands = ordered.map((o) => o.hand);
-        ordered.forEach((o, i) => {
+        // Somebody may already hold their last card when the exchange fires.
+        // Handing that empty hand (or the last card) around the table must not
+        // decide a placing by accident: settle whoever the rotation would have
+        // finished *before* it rotates, so the win stays with the player who
+        // earned it.
+        for (const o of ordered) {
+          if (o.hand.length === 0) this.checkVictory(o.id);
+        }
+        if (s.phase === 'ended') return 'resolved';
+        /**
+         * The played card is still sitting on the discard pile here, and the
+         * rotation would hand it straight back to whoever last held it — the
+         * player who just went out got their own card back as a new hand of
+         * seven. Only the hands of players still in the match travel.
+         */
+        const live = ordered.filter((o) => !o.finished);
+        if (live.length < 2) return 'resolved';
+        const hands = live.map((o) => o.hand);
+        live.forEach((o, i) => {
           o.hand = hands[(i - 1 + hands.length) % hands.length];
         });
         this.emit('chaos:exchange', {
           title: 'TOTAL EXCHANGE',
           text: 'Every active player passed their hand to the next player.',
           style: 'chaos',
+          // Each hand moved one seat along the direction of play.
+          payload: {
+            from: 'hands',
+            moves: live.map((o, i) => ({
+              fromId: o.id,
+              toId: live[(i + 1) % live.length].id,
+              count: o.hand.length,
+            })),
+          },
         });
         this.log('Total Exchange — hands rotated around the table.', 'chaos');
         // hands changed owners: each card obeys the new holder's curses
-        for (const o of ordered) for (const c of o.hand) this.tintIfGoblin(c, o.id);
+        for (const o of live) for (const c of o.hand) this.tintIfGoblin(c, o.id);
         return 'resolved';
       }
       case 'mass-draw': {
@@ -1522,6 +1723,13 @@ export class GameEngine {
     const s = this.state;
     const p = this.player(playerId);
 
+    // The played card has already left the hand, so this is the first instant
+    // the player can be out of cards. It has to be checked *before* the rule
+    // effects below, or an exchange handed them another hand and a win they had
+    // already earned vanished.
+    if (!p.finished && p.hand.length === 0) this.checkVictory(playerId);
+    if (s.phase === 'ended') return { ok: true };
+
     // Action Tax: after playing an action card, everyone else draws 1
     const top = this.topDef;
     if (top?.category === 'action') {
@@ -1534,9 +1742,8 @@ export class GameEngine {
       }
     }
 
-    if (p.hand.length === 0) this.checkVictory(playerId);
-    if (s.phase === 'ended') return { ok: true };
-
+    // (Victory was settled at the top of this method, before any rule effect
+    // could hand the player a new hand.)
     const skips = s.turnState.extraSkips ?? 0;
     if (p.finished) {
       // next player after the finished player
@@ -1639,6 +1846,10 @@ export class GameEngine {
         title: 'CARD DRAWN',
         text: `${p.name} drew a card.`,
         style: 'info',
+        // `from` is what the table animates: the deck sits in the middle, the
+        // hand is wherever that player sits. Without it the card simply
+        // appeared in the hand with no origin.
+        payload: { from: 'deck', toId: playerId, count: 1 },
       });
       const playable = this.mainMatch(card) && !this.blockedReason(playerId, card);
       if (playable) {
@@ -1830,7 +2041,15 @@ export class GameEngine {
     if (!pending.candidates.includes(targetId)) return { ok: false, error: 'Invalid target' };
     this.clearPending();
 
-    if (pending.effect === 'swap' || pending.effect === 'steal') {
+    if (pending.effect === 'steal') {
+      // Choosing the victim is only half the decision now; the other half is
+      // which of their cards you take. Stay in the same "choosing" phase — the
+      // play is not finished until the card has moved.
+      const outcome = this.askForStealCard(playerId, targetId, pending.sourceCardUid);
+      if (outcome === 'await-choice') return { ok: true };
+      return this.finishPlay(playerId);
+    }
+    if (pending.effect === 'swap') {
       this.applySwapOrSteal(playerId, pending.effect, targetId, pending.sourceCardUid);
       return this.finishPlay(playerId);
     }
@@ -1859,6 +2078,23 @@ export class GameEngine {
     }
     this.touch();
     return { ok: true };
+  }
+
+  /**
+   * Pick up the card at `index` in the victim's hand — the Steal One decision.
+   *
+   * The client is handed `count` and nothing else about the hand, so the index
+   * is a guess. The owner's screen shows the card leaving.
+   */
+  chooseHandCard(playerId: string, index: number): ActionResult {
+    const pending = this.state.pending;
+    if (!pending || pending.type !== 'choose-hand-card') return { ok: false, error: 'Nothing to choose' };
+    if (pending.playerId !== playerId) return { ok: false, error: 'Not your decision' };
+    const targetId = pending.targetId;
+    this.clearPending();
+    const res = this.stealCardAt(playerId, targetId, index, pending.sourceCardUid);
+    if (!res.ok) return res;
+    return this.finishPlay(playerId);
   }
 
   chooseColor(playerId: string, color: Color): ActionResult {
@@ -1941,6 +2177,42 @@ export class GameEngine {
   }
 
   /** Oracle reward: peek at a hand without changing state. */
+  /**
+   * Record what a player is doing with their hand — lifting a card as they read
+   * it, or holding one up before committing — so the rest of the table can see
+   * them choosing.
+   *
+   * This is presentation, not a move:
+   *   - it never touches the rules, the turn, or the deck;
+   *   - it carries a *position* and a *posture*, never a card, so nothing about
+   *     the hand is leaked to the other players;
+   *   - an out-of-range index or an unknown player is dropped rather than
+   *     thrown, because a gesture is not worth failing an action over.
+   *
+   * It does not bump `version` — the version is what the draw/deal animations
+   * and the bots watch, and a finger moving is neither.
+   */
+  setGesture(
+    playerId: string,
+    gesture: { at: number; kind: 'hover' | 'holding' } | null,
+  ): boolean {
+    const p = this.state.players.find((x) => x.id === playerId);
+    if (!p) return false;
+    const gestures = (this.state.gestures ??= {});
+    if (!gesture) {
+      if (!gestures[playerId]) return false;
+      delete gestures[playerId];
+      return true;
+    }
+    const at = Math.max(0, Math.min(p.hand.length - 1, Math.floor(Number(gesture.at))));
+    if (!Number.isFinite(at) || at < 0) return false;
+    const kind = gesture.kind === 'holding' ? 'holding' : 'hover';
+    const prev = gestures[playerId];
+    if (prev && prev.at === at && prev.of === p.hand.length && prev.kind === kind) return false;
+    gestures[playerId] = { at, of: p.hand.length, kind };
+    return true;
+  }
+
   peek(playerId: string, targetId: string): Card[] | null {
     if (!this.hasRule(playerId, 'oracle')) return null;
     const oracle = this.ruleList(playerId, 'oracle')[0];
@@ -1975,6 +2247,10 @@ export class GameEngine {
       }
       if (pending.type === 'choose-target') {
         this.chooseTarget(playerId, pending.candidates[this.rng.int(pending.candidates.length)]);
+        return;
+      }
+      if (pending.type === 'choose-hand-card') {
+        this.chooseHandCard(playerId, this.rng.int(Math.max(1, pending.count)));
         return;
       }
       if (pending.type === 'choose-cards') {
@@ -2077,6 +2353,8 @@ export function toClientState(engine: GameEngine, viewerId: string): ClientGameS
       finished: p.finished,
       place: p.place,
       isTurn: s.turnState.playerId === p.id,
+      // Position only: what they are pointing at, never what it is.
+      gesture: engine.state.gestures?.[p.id],
       affectedBy: s.rules
         .filter((r) => r.targetIds.includes(p.id))
         .map((r) => r.ruleId),

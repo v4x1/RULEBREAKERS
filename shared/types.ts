@@ -165,6 +165,22 @@ export type Pending =
       reason: string;
     })
   | (PendingBase & {
+      /**
+       * Pick one card, face down, out of another player's hand.
+       *
+       * Steal One used to take a random card, which made a deliberate choice
+       * feel like a coin toss. The chooser sees the other hand lying face down
+       * and picks a back — they are guessing, which is the card's whole point,
+       * and the owner sees their card being chosen.
+       */
+      type: 'choose-hand-card';
+      effect: string;
+      sourceCardUid?: string;
+      targetId: string;
+      count: number;
+      reason: string;
+    })
+  | (PendingBase & {
       type: 'choose-reward' | 'choose-curse';
       effect: string;
       sourceCardUid: string;
@@ -248,6 +264,11 @@ export interface GameState {
   lastStandardColor: StandardColor;
   options: GameOptions;
   policy: RuleDeactivationPolicy;
+  /**
+   * What each player is doing with their hand, by player id: a position and a
+   * posture, never a card. Presentation only — it never affects a rule.
+   */
+  gestures?: Record<string, HandGesture>;
   /** stack of cards that were turned into GREEN by Goblin's Touch */
   startedAt: number;
   version: number;
@@ -256,6 +277,25 @@ export interface GameState {
 // ---------------------------------------------------------------------------
 // Wire protocol
 // ---------------------------------------------------------------------------
+
+/**
+ * Which card a player is pointing at, and how — never *what* the card is.
+ *
+ * You should be able to watch someone choose: their hand comes up, one card
+ * lifts as they hover it, and when they commit the card is held up. None of
+ * that needs the card's identity, so the wire carries a positional hint only:
+ * `at` is an index into that player's own hand, counted from the left. Every
+ * other client places it on its own fan of backs and learns nothing about the
+ * face.
+ */
+export interface HandGesture {
+  /** Index into the player's hand, left to right. */
+  at: number;
+  /** How many cards they hold, so a viewer can bound the index. */
+  of: number;
+  /** hovering = reading a card; holding = picked it up, not yet committed. */
+  kind: 'hover' | 'holding';
+}
 
 export type ClientGamePlayer = PlayerPublic & {
   handCount: number;
@@ -266,6 +306,8 @@ export type ClientGamePlayer = PlayerPublic & {
   place?: number;
   affectedBy: string[];
   isTurn: boolean;
+  /** Pointing at a card in their hand. Public, and deliberately faceless. */
+  gesture?: HandGesture;
 };
 
 export interface ClientGameState {

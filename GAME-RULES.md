@@ -131,5 +131,32 @@ auto-activate.
 ## Interface decisions
 
 - No "last card" button, as requested.
+- **Opponents' hands are drawn in full.** Every card in their hand is on screen, held in
+  the same small arch as your own fan — no "+N" counter standing in for the rest. The
+  overlap tightens as the hand grows and the whole fan scales down once it would outgrow
+  the seat, so cards get smaller rather than disappear.
+- **You can watch someone choose.** A player's hand reports a *gesture*: which position
+  they are pointing at and whether they are hovering (reading) or holding (committed).
+  The wire carries `{ at, of, kind }` and nothing else — no defId, no colour, no number —
+  so other clients lift a plain card back and learn nothing about its face. Bots sweep
+  their hand during the think pause and then hold their pick, so they are watchable too.
+- Gestures never bump the game version and never decide a move; they are throttled in the
+  client store so a pointer crossing a fan is one event, not dozens.
+- **A finish wins first, and exchanges happen among everyone else.** Playing Swap Hands,
+  Steal One or Total Exchange as your last card still ends the round in your favour: the
+  win is settled the instant your hand is empty, *before* any rule effect runs. Only then
+  does the exchange resolve — Swap has the remaining players trade hands, Steal moves a card
+  from the largest remaining hand to the smallest. A player who has already gone out is never
+  part of a rotation, because handing them a hand would take the win back.
+- **Steal One is a choice, not a dice roll.** After naming a victim you are shown their hand
+  face down and pick a card by position. You are guessing — the wire carries the number of
+  cards and an index, never a face — and the owner sees the hover and the card leaving.
+  The card moves between seats on everyone's screen.
+- **Every card movement is directional.** A draw leaves the deck and lands in a hand; a played
+  card leaves its owner's hand and lands on the pile; steals, swaps and Total Exchange send
+  cards between the seats they actually moved between. Nothing is redrawn silently on top of
+  a pile.
+- **The deal deals.** A new match starts with empty hands that fill one card at a time, so what
+  you watch is the hand being built, not a flourish over a hand that was already there.
 - Notifications live in the top-left stack and never overlap the hand or the deck controls.
 - Reduced motion is honoured both from the OS preference default and the settings toggle.

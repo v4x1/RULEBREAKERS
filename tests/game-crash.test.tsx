@@ -14,7 +14,7 @@ import React from 'react';
 import type { ClientGameState } from '../shared/types';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 afterEach(cleanup);
 
@@ -26,6 +26,9 @@ function Harness({ game }: { game: ClientGameState | null }) {
   (store as unknown as { game: ClientGameState | null }).game = live;
   return <GameScreen />;
 }
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('match screen renders without crashing', () => {
   it('renders with no game, then with one, then with updated state', () => {

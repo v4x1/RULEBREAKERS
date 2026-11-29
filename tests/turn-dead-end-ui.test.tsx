@@ -12,7 +12,7 @@ import { cleanup, render } from '@testing-library/react';
 import React from 'react';
 import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 import type { ClientGameState } from '../shared/types';
 
 afterEach(cleanup);
@@ -29,6 +29,9 @@ const renderGame = (game: ClientGameState) =>
       <Harness game={game} />
     </StoreProvider>,
   );
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('the screen offers the way out', () => {
   it('shows End turn when your hand has nothing playable', () => {

@@ -1276,13 +1276,15 @@
 }
 /* Four seats, not eight, so each one finally has room: a wider panel with a
    larger avatar. At eight the ring had to be squeezed to fit, and the names
-   were the first thing to collide. */
+   were the first thing to collide.
+   The hand is drawn in full here — every card, in an arch — so the panel is
+   sized around a hand rather than around a row of five slivers. */
 .opponent {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: auto;
-  width: 208px;
-  padding: 8px 10px 9px;
+  width: 212px;
+  padding: 7px 8px 7px;
   border-radius: 16px;
   border: 3px solid rgba(20, 9, 34, 0.7);
   background: linear-gradient(180deg, rgba(58, 33, 88, 0.94), rgba(30, 15, 48, 0.94));
@@ -1305,8 +1307,8 @@
   gap: 8px;
 }
 .opponent .seat-frame {
-  width: 54px;
-  height: 54px;
+  width: 46px;
+  height: 46px;
   border-width: 3px;
   flex: 0 0 auto;
 }
@@ -1317,7 +1319,7 @@
   min-width: 0;
 }
 .opponent .seat-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   max-width: 136px;
   overflow: hidden;
@@ -1332,17 +1334,61 @@
   padding: 1px 6px;
   border-radius: 8px;
 }
+/* Their hand, held like yours: a small arch of full card backs.
+   The fan used to show at most five cards and put the rest behind a "+2"
+   counter, which made a hand of seven look like a hand of five with a badge.
+   Every card is drawn now, and the overlap tightens as the hand grows. */
 .opponent-hand {
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 70px;
+  /* The row is exactly as tall as the fan the screen computed, so a big hand
+     scales down instead of pushing the seat's badges off the panel. */
+  height: var(--fan-height, 96px);
   margin-top: 6px;
+  padding: 0 2px;
+  /* The pointed card lifts above the fan, so this row must not clip it. */
+  overflow: visible;
+  /* Scale is set per hand, so the whole fan always fits the seat. */
+  transform: scale(var(--fan-scale, 1));
+  transform-origin: 50% 100%;
 }
 .opponent-hand .card-back {
   transform-origin: 50% 90%;
-  transform: rotate(var(--r, 0deg));
+  /* `--l` is the card's place in the arch, `--pointed` is the card being
+     chosen: it rises out of the fan and grows a little, which is the whole
+     point — you should be able to see somebody pick a card from across the
+     table without seeing which one. */
+  transform: translateY(calc(var(--l, 0px) - var(--pointed, 0) * 12px))
+    rotate(var(--r, 0deg)) scale(calc(1 + var(--pointed, 0) * 0.1));
+  transition:
+    transform 0.2s var(--ease-bounce),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+/* Hovering: a card is being read. */
+.opponent-hand .card-back.is-hover {
+  box-shadow:
+    0 8px 0 rgba(0, 0, 0, 0.35),
+    0 14px 22px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(217, 197, 255, 0.75);
+}
+/* Holding: this is the card they are about to play. Louder, and it carries a
+   lime ring, so a committed choice reads at a glance. */
+.opponent-hand .card-back.is-holding {
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.38),
+    0 18px 26px rgba(0, 0, 0, 0.55),
+    0 0 0 3px var(--lime);
+  filter: brightness(1.12);
+}
+/* And the seat itself answers, so you know whose hand is moving. */
+.opponent[data-gesture='hover'] .seat-frame {
+  box-shadow: 0 0 0 3px rgba(217, 197, 255, 0.5), 0 6px 0 rgba(0, 0, 0, 0.4);
+}
+.opponent[data-gesture='holding'] .seat-frame {
+  box-shadow: 0 0 0 4px var(--lime), 0 6px 0 rgba(0, 0, 0, 0.4);
 }
 .hand-more {
   position: absolute;
@@ -1356,7 +1402,7 @@
   padding: 0 5px;
 }
 .opponent .seat-badges {
-  margin-top: 4px;
+  margin-top: 2px;
   flex-wrap: wrap;
   gap: 3px;
 }
@@ -1613,17 +1659,13 @@
     --w: 66px;
     --h: 97px;
   }
-  .opponent-hand .card-back {
-    margin-left: -42px !important;
-  }
+  /* No fixed margin here any more: the fan sets its own overlap per hand size
+     so every card in it stays visible. */
 }
 @media (max-height: 760px) {
   .my-hand {
     min-height: 150px;
     padding-top: 28px;
-  }
-  .opponent-hand {
-    height: 52px;
   }
   .game-screen {
     --card-w: 92px;
@@ -1639,9 +1681,6 @@
   .opponent .seat-frame {
     width: 46px;
     height: 46px;
-  }
-  .opponent-hand {
-    height: 54px;
   }
 }
 
@@ -1723,4 +1762,185 @@
   50% {
     opacity: 1;
   }
+}
+
+/* ================================================================== */
+/* CARDS THAT TRAVEL                                                  */
+/*                                                                    */
+/* State tells you where things ended up; an event tells you who      */
+/* moved what to whom. These ghosts are that second half, so a draw   */
+/* comes out of the deck, a play leaves a hand, and a steal crosses   */
+/* the table instead of teleporting.                                  */
+/* ================================================================== */
+.flight-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 460;
+  pointer-events: none;
+  overflow: hidden;
+}
+.flight-card {
+  position: absolute;
+  /* the left/top percentages are the card's centre, animated by framer-motion */
+  translate: -50% -50%;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+  will-change: left, top, transform;
+}
+.flight-card .card {
+  box-shadow:
+    0 6px 0 rgba(0, 0, 0, 0.35),
+    0 12px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* the deck thinning as it is dealt */
+/* The anchor owns the centring; the deck inside it only animates. The older
+   `.deal-deck` rule already centres itself with left/top/translate, so this
+   wrapper must not repeat that or the pile sits off-centre. */
+.deal-deck-anchor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.deal-deck {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+}
+.deal-deck-depth {
+  position: absolute;
+  inset: 2px -4px -4px 4px;
+  border-radius: 12px;
+  background: rgba(20, 9, 34, 0.9);
+  z-index: -1;
+  transition: inset 0.12s linear;
+}
+
+/* ================================================================== */
+/* STEAL ONE — choose the card                                        */
+/* ================================================================== */
+.steal-picker-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(40, 18, 66, 0.72),
+    rgba(9, 4, 16, 0.92) 72%
+  );
+  backdrop-filter: blur(3px);
+}
+.steal-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px 16px;
+  max-width: min(720px, 96vw);
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: linear-gradient(180deg, #4a2b72, #24113a);
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.45),
+    0 28px 48px rgba(0, 0, 0, 0.55),
+    inset 0 3px 0 rgba(255, 255, 255, 0.24);
+}
+.steal-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.steal-kind {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d8a6ff, #8b5cf6);
+  color: #1c0730;
+  border: 2px solid rgba(0, 0, 0, 0.45);
+}
+.steal-title {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.15;
+  color: var(--cream);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.steal-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-width: 420px;
+  color: rgba(255, 247, 232, 0.9);
+}
+/* Their hand, laid out the way a hand is: a shallow arch, cards overlapping,
+   each one its own target. */
+.steal-hand {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 150px;
+  padding: 18px 4px 0;
+  max-width: 100%;
+  overflow: visible;
+}
+.steal-card {
+  position: relative;
+  transform: translateY(var(--lift, 0px)) rotate(var(--r, 0deg));
+  transform-origin: 50% 92%;
+  transition:
+    transform 0.18s var(--ease-bounce),
+    filter 0.18s ease,
+    opacity 0.18s ease;
+  cursor: pointer;
+  outline: none;
+}
+.steal-card:hover,
+.steal-card:focus-visible,
+.steal-card.is-hover {
+  transform: translateY(calc(var(--lift, 0px) - 22px)) rotate(var(--r, 0deg)) scale(1.12);
+  filter: brightness(1.1);
+}
+.steal-card:hover .card,
+.steal-card:focus-visible .card,
+.steal-card.is-hover .card {
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.34),
+    0 18px 26px rgba(0, 0, 0, 0.5),
+    0 0 0 3px var(--lime);
+}
+.steal-card.is-picked {
+  transform: translateY(-34px) rotate(0deg) scale(1.2);
+}
+.steal-card.is-picked .card {
+  box-shadow:
+    0 14px 0 rgba(0, 0, 0, 0.34),
+    0 24px 34px rgba(0, 0, 0, 0.55),
+    0 0 0 4px var(--lime),
+    0 0 26px rgba(199, 243, 107, 0.7);
+}
+.steal-card.is-dim {
+  opacity: 0.35;
+  filter: saturate(0.6);
+  pointer-events: none;
+}
+.steal-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.steal-hint {
+  font-size: 11.5px;
+  color: rgba(217, 197, 255, 0.85);
+  max-width: 380px;
+  text-align: center;
 }

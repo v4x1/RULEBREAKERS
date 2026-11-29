@@ -21,7 +21,7 @@ import { StoreProvider, useStore } from '../src/lib/store';
 import { GameScreen } from '../src/screens/GameScreen';
 import { GameEngine } from '../server/engine';
 import { GameHost, type Transport } from '../server/host';
-import { mockGame } from './helpers/game-harness';
+import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 afterEach(cleanup);
 
@@ -72,6 +72,9 @@ function seatBoxes(container: HTMLElement) {
 /** Width/height of a `.opponent` panel, as a percentage of the table. */
 const CARD_W = (168 / 1320) * 100;
 const CARD_H = 16;
+
+// The deal blanks every hand while it runs; these suites assert full hands.
+skipDealAnimation();
 
 describe('the table seats four', () => {
   it('caps the room at four players', () => {
