@@ -1941,6 +1941,42 @@ export class GameEngine {
   }
 
   /** Oracle reward: peek at a hand without changing state. */
+  /**
+   * Record what a player is doing with their hand — lifting a card as they read
+   * it, or holding one up before committing — so the rest of the table can see
+   * them choosing.
+   *
+   * This is presentation, not a move:
+   *   - it never touches the rules, the turn, or the deck;
+   *   - it carries a *position* and a *posture*, never a card, so nothing about
+   *     the hand is leaked to the other players;
+   *   - an out-of-range index or an unknown player is dropped rather than
+   *     thrown, because a gesture is not worth failing an action over.
+   *
+   * It does not bump `version` — the version is what the draw/deal animations
+   * and the bots watch, and a finger moving is neither.
+   */
+  setGesture(
+    playerId: string,
+    gesture: { at: number; kind: 'hover' | 'holding' } | null,
+  ): boolean {
+    const p = this.state.players.find((x) => x.id === playerId);
+    if (!p) return false;
+    const gestures = (this.state.gestures ??= {});
+    if (!gesture) {
+      if (!gestures[playerId]) return false;
+      delete gestures[playerId];
+      return true;
+    }
+    const at = Math.max(0, Math.min(p.hand.length - 1, Math.floor(Number(gesture.at))));
+    if (!Number.isFinite(at) || at < 0) return false;
+    const kind = gesture.kind === 'holding' ? 'holding' : 'hover';
+    const prev = gestures[playerId];
+    if (prev && prev.at === at && prev.of === p.hand.length && prev.kind === kind) return false;
+    gestures[playerId] = { at, of: p.hand.length, kind };
+    return true;
+  }
+
   peek(playerId: string, targetId: string): Card[] | null {
     if (!this.hasRule(playerId, 'oracle')) return null;
     const oracle = this.ruleList(playerId, 'oracle')[0];
@@ -2077,6 +2113,8 @@ export function toClientState(engine: GameEngine, viewerId: string): ClientGameS
       finished: p.finished,
       place: p.place,
       isTurn: s.turnState.playerId === p.id,
+      // Position only: what they are pointing at, never what it is.
+      gesture: engine.state.gestures?.[p.id],
       affectedBy: s.rules
         .filter((r) => r.targetIds.includes(p.id))
         .map((r) => r.ruleId),

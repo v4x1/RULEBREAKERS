@@ -215,9 +215,22 @@ function CardBackArt() {
   );
 }
 
-export function CardBack({ size = 'normal', count, label }: { size?: CardSize; count?: number; label?: string }) {
+export function CardBack({
+  size = 'normal',
+  count,
+  label,
+  className = '',
+  style,
+}: {
+  size?: CardSize;
+  count?: number;
+  label?: string;
+  /** State hooks (an opponent's hovered or held card) and the fan geometry. */
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   return (
-    <div className={`card card-back ${size === 'normal' ? '' : size}`}>
+    <div className={`card card-back ${size === 'normal' ? '' : size} ${className}`} style={style}>
       <CardBackArt />
       {count !== undefined && (
         <span

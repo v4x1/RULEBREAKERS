@@ -19,8 +19,66 @@ const COLOR_HEX: Record<string, string> = {
   black: '#8b5cf6',
 };
 
+/**
+ * Seat a face-down card in an opponent's fan.
+ *
+ * Same shape as your own hand — a small curve, the middle of the fan raised,
+ * the ends dropping away — but scaled down, because a seat panel is a corner of
+ * the table rather than the table. The cards are full backs, not slivers: the
+ * overlap tightens as the hand grows so a big hand still fits, and a pointed
+ * card lifts out of the fan on its own, which is how you see somebody choosing.
+ */
+/** The back's own size at `size="fan"`, from cards.css. */
+const FAN_W = 88;
+const FAN_H = 129;
+/**
+ * How much room a seat has for a hand, in px, before the fan scales down.
+ *
+ * Height is generous on purpose: a scaled-down *whole* card is what the player
+ * asked for, so a full-size fan is worth a slightly taller seat. Overlap is
+ * what actually keeps a big hand inside the width; scale is the last resort.
+ */
+const SEAT_FAN_BOX = { w: 194, h: 146 };
+
+/**
+ * How much of each card stays visible, and how big the whole fan ends up.
+ *
+ * Every card is drawn, so the fan has to fit the hand rather than the hand fit
+ * the fan: the slice each card leaves showing shrinks as the hand grows, and if
+ * the fan is still too wide (or too tall) for a seat panel the whole thing is
+ * scaled down. Cards stay whole at every size — they get smaller, never clipped
+ * and never hidden behind a "+N" badge.
+ */
+function fanGeometry(count: number) {
+  const n = Math.max(1, count);
+  const slices = n <= 1 ? 0 : (SEAT_FAN_BOX.w - FAN_W) / (n - 1);
+  // A floor of ~a third of a card. With only a few cards the width cap wins
+  // and nothing is cut; with a huge hand this floor is what makes it scale.
+  const slice = Math.max(12, Math.min(50, slices));
+  const width = FAN_W + slice * (n - 1);
+  const scale = Math.min(1, SEAT_FAN_BOX.w / width, SEAT_FAN_BOX.h / FAN_H);
+  return { slice, scale, width, height: FAN_H * scale };
+}
+
+function fanStyle(index: number, count: number, pointed: 'hover' | 'holding' | null) {
+  const { slice } = fanGeometry(count);
+  const mid = (count - 1) / 2;
+  const off = mid === 0 ? 0 : (index - mid) / mid; // -1 … 1
+  // A shallower curve than your own hand: these panels are small, and the fan
+  // must still read as a fan rather than a zig-zag.
+  const rot = off * 6;
+  const lift = -(1 - off * off) * 7;
+  return {
+    ['--r' as string]: `${rot}deg`,
+    ['--l' as string]: `${lift}px`,
+    ['--pointed' as string]: pointed ? '1' : '0',
+    marginLeft: index === 0 ? 0 : -slice,
+    zIndex: pointed ? 20 : index,
+  };
+}
+
 export function GameScreen() {
-  const { game, act, leaveRoom, settings, pushToast, fx } = useStore();
+  const { game, act, gesture, leaveRoom, settings, pushToast, fx } = useStore();
   const [selected, setSelected] = useState<Card | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [peek, setPeek] = useState<{ name: string; cards: Card[] } | null>(null);
@@ -165,10 +223,16 @@ export function GameScreen() {
    * it will do, and nothing is sent until the player confirms. A card that
    * still needs a target or a colour goes on to the target chooser from there.
    */
-  const openBreak = useCallback((card: Card) => {
-    audio.play('card');
-    setBreakCard(card);
-  }, []);
+  const openBreak = useCallback(
+    (card: Card) => {
+      audio.play('card');
+      setBreakCard(card);
+      // Held up to be read: the rest of the table sees this card lift out of
+      // the fan and stay up while it is being decided on.
+      gesture({ cardUid: card.uid, kind: 'holding' });
+    },
+    [gesture],
+  );
 
   /**
    * A flip as the pointer lands on a card.
@@ -207,6 +271,20 @@ export function GameScreen() {
   }, []);
   const hand = useMemo(() => game?.youHand ?? [], [game?.youHand]);
 
+  /**
+   * A card that has been committed to a prompt (target, colour, or the held-up
+   * break) is "held", and the table is told so: on everyone else's screen that
+   * card rises out of your fan. Declaring it here rather than at each prompt
+   * keeps the three paths — play, hold-up, target — in one place.
+   */
+  const holdCard = useCallback(
+    (card: Card | null) => {
+      if (card) gesture({ cardUid: card.uid, kind: 'holding' });
+      else gesture({ kind: 'clear' });
+    },
+    [gesture],
+  );
+
   const handlePlay = useCallback(
     async (card: Card) => {
       if (!game || !canPlay[card.uid]) return;
@@ -225,6 +303,7 @@ export function GameScreen() {
 
       if (needsTarget || needsColor) {
         setSelected(card);
+        holdCard(card);
         return;
       }
       setSelected(null);
@@ -245,12 +324,13 @@ export function GameScreen() {
         pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
       }
     },
-    [game, canPlay, act, pushToast],
+    [game, canPlay, act, pushToast, holdCard],
   );
 
   async function playWithTarget(card: Card, targetId: string, color?: Color) {
     setSelected(null);
     setBreakCard(null);
+    holdCard(null);
     const def = getCardDef(card.defId);
     audio.play(def.category === 'rule' ? 'curse' : 'chaos');
     const res = await act({ type: 'play', cardUid: card.uid, targetId, color });
@@ -261,6 +341,7 @@ export function GameScreen() {
     const res = await act({ type: 'play', cardUid: card.uid, color, targetId });
     if (!res.ok && res.error) pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
     setSelected(null);
+    holdCard(null);
   }
 
   if (!game) return null;
@@ -335,6 +416,7 @@ export function GameScreen() {
               <div
                 key={player.id}
                 className={`opponent ${player.isTurn ? 'is-turn' : ''}`}
+                data-gesture={player.gesture?.kind ?? undefined}
                 style={{ left: `${x}%`, top: `${y}%` }}
               >
                 <div className="opponent-head">
@@ -357,17 +439,40 @@ export function GameScreen() {
                   </div>
                 </div>
 
-                {/* Their hand, face down: big enough to read the size of it. */}
-                <div className="opponent-hand">
-                  {Array.from({ length: Math.min(5, player.handCount) }).map((_, k) => (
+                {/* Their hand, face down, held in the same arch as yours.
+                    Every card in it is drawn — no "+2" hiding the rest — and the
+                    fan packs itself tighter as the hand grows, exactly like the
+                    player's own fan. A face never appears on this side of the
+                    table; what does appear is the card they are pointing at. */}
+                <div
+                  className="opponent-hand"
+                  data-gesture={player.gesture?.kind ?? undefined}
+                  style={
+                    {
+                      ['--fan-scale' as string]: `${fanGeometry(player.handCount).scale}`,
+                      ['--fan-height' as string]: `${Math.round(fanGeometry(player.handCount).height)}px`,
+                    } as React.CSSProperties
+                  }
+                >
+                  {Array.from({ length: player.handCount }).map((_, k) => (
                     <CardBack
                       key={k}
                       size="fan"
+                      className={
+                        player.gesture && player.gesture.at === k
+                          ? `is-pointed is-${player.gesture.kind}`
+                          : undefined
+                      }
                       // eslint-disable-next-line react/no-unknown-property
-                      {...{ style: { ['--r' as string]: `${(k - 2) * 5}deg`, marginLeft: k === 0 ? 0 : -56 } }}
+                      {...{
+                        style: fanStyle(
+                          k,
+                          player.handCount,
+                          player.gesture?.at === k ? player.gesture.kind : null,
+                        ),
+                      }}
                     />
                   ))}
-                  {player.handCount > 5 && <span className="hand-more">+{player.handCount - 5}</span>}
                 </div>
 
                 {player.revealed && player.revealed.length > 0 && (
@@ -637,7 +742,13 @@ export function GameScreen() {
                       ['--lift' as string]: `${lift}px`,
                       zIndex: isSelected ? 60 : i,
                     }}
-                    onMouseEnter={hoverFlip}
+                    onMouseEnter={() => {
+                      hoverFlip();
+                      gesture({ cardUid: card.uid, kind: 'hover' });
+                    }}
+                    onMouseLeave={() => gesture({ kind: 'clear' })}
+                    onFocus={() => gesture({ cardUid: card.uid, kind: 'hover' })}
+                    onBlur={() => gesture({ kind: 'clear' })}
                     onClick={() => {
                       if (breakCard) {
                         // A break is picked up, never fired from the hand: it
@@ -822,7 +933,10 @@ export function GameScreen() {
           reason={
             !isMyTurn ? 'Wait for your turn.' : 'You can only play one break card per turn.'
           }
-          onCancel={() => setBreakCard(null)}
+          onCancel={() => {
+            setBreakCard(null);
+            holdCard(null);
+          }}
           onConfirm={() => {
             const card = breakCard;
             setBreakCard(null);
@@ -836,7 +950,10 @@ export function GameScreen() {
         {selected && (
           <TargetModal
             card={selected}
-            onClose={() => setSelected(null)}
+            onClose={() => {
+              setSelected(null);
+              holdCard(null);
+            }}
             onConfirm={(targetId, color) => {
               if (targetId) void playWithTarget(selected, targetId, color);
               else if (color) void chooseColorFor(selected, color);

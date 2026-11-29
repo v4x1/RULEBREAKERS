@@ -52,6 +52,12 @@ interface Store {
   removeBot: (id: string) => Promise<void>;
   startGame: (options?: { startingHand?: number; cursePool?: 'classic' | 'extended' }) => Promise<string | null>;
   act: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; cards?: unknown }>;
+  /**
+   * Tell the table which card you are pointing at. Fire-and-forget and
+   * deliberately silent: a gesture that fails (dropped packet, half-second-old
+   * tab) must never surface an error — it is a finger, not a move.
+   */
+  gesture: (payload: { cardUid?: string; at?: number; kind: 'hover' | 'holding' | 'clear' }) => void;
   requestRematch: () => Promise<string | null>;
   nextIntent: 'create' | 'join' | null;
   setNextIntent: (i: 'create' | 'join' | null) => void;
@@ -304,6 +310,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return emitAck('game:action', payload);
   }, []);
 
+  /**
+   * Gestures are throttled and coalesced here rather than at each call site: a
+   * pointer crossing a fan fires enter/leave dozens of times a second, and every
+   * one of those would otherwise be a round trip that repaints every client.
+   */
+  const gestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gestureLast = useRef(0);
+  const gestureQueue = useRef<{ cardUid?: string; at?: number; kind: 'hover' | 'holding' | 'clear' } | null>(null);
+  const gesture = useCallback((payload: { cardUid?: string; at?: number; kind: 'hover' | 'holding' | 'clear' }) => {
+    const send = () => {
+      gestureLast.current = Date.now();
+      const next = gestureQueue.current;
+      gestureQueue.current = null;
+      if (!next) return;
+      void emitAck('game:action', { type: 'gesture', ...next }).catch(() => undefined);
+    };
+    gestureQueue.current = payload;
+    if (gestureTimer.current) return;
+    const wait = Math.max(0, 90 - (Date.now() - gestureLast.current));
+    gestureTimer.current = setTimeout(() => {
+      gestureTimer.current = null;
+      send();
+    }, wait);
+  }, []);
+
   const requestRematch = useCallback(async () => {
     const res = await emitAck('game:rematch');
     if (!res.ok) return translateError(res.error ?? 'Could not start a rematch');
@@ -337,6 +368,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeBot,
       startGame,
       act,
+      gesture,
       requestRematch,
       nextIntent,
       setNextIntent,
@@ -367,6 +399,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeBot,
       startGame,
       act,
+      gesture,
       requestRematch,
       nextIntent,
       joinCodeDraft,

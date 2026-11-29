@@ -152,7 +152,12 @@ export class GameHost {
 
   private scheduleBot(room: Room, delay?: number) {
     if (!room.engine) return;
-    this.setTimer(`bot:${room.code}`, () => this.stepBots(room), delay ?? this.botThinkMs(room));
+    const wait = delay ?? this.botThinkMs(room);
+    // The pause is the bot's thinking time, so the hand moves *during* it and
+    // the card is committed when the timer fires. Animating after the move
+    // would show a bot pointing at a hand it no longer holds.
+    this.animateBotChoice(room, wait);
+    this.setTimer(`bot:${room.code}`, () => this.stepBots(room), wait);
   }
 
   /**
@@ -178,6 +183,7 @@ export class GameHost {
           return;
         }
         engine.botTurn(pid);
+        engine.setGesture(pid, null);
         this.pushState(room);
         // Answering a pending can hand the turn straight to another bot.
         return this.scheduleBot(room);
@@ -193,6 +199,7 @@ export class GameHost {
         return;
       }
       engine.botTurn(turnId);
+      engine.setGesture(turnId, null);
       this.pushState(room);
       return this.scheduleBot(room);
     } catch (err) {
@@ -200,6 +207,67 @@ export class GameHost {
       this.pushState(room);
       // A bot that throws must not freeze the table for everyone else.
       this.scheduleBot(room, GameHost.RETRY_MS);
+    }
+  }
+
+  /** Timers for the bot hand animation, so a finished table stops moving. */
+  private botGs = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * Walk a bot's hand so the table can watch it think.
+   *
+   * A bot that answers instantly reads as a glitch: you cannot tell whether it
+   * looked at its hand. The think pause already exists; this fills it with the
+   * same faceless gesture a human sends — sweep across the hand, settle, hold.
+   * It carries a position and a posture, never a card, so a spectator sees the
+   * bot choosing without ever seeing what it chose.
+   *
+   * Skipped when nobody is watching (a table of bots), and for a one-card hand,
+   * where there is nothing to choose between.
+   */
+  private animateBotChoice(room: Room, windowMs: number) {
+    const engine = room.engine;
+    this.clearBotGestures(room);
+    if (!engine || engine.state.phase !== 'playing') return;
+    if (!room.players.some((p) => !p.isBot && p.connected)) return;
+    const actorId = engine.state.pending?.playerId ?? engine.state.players[engine.state.turnIndex]?.id;
+    const actor = room.players.find((p) => p.id === actorId);
+    if (!actorId || !actor?.isBot) return;
+    const hand = engine.player(actorId).hand;
+    if (hand.length < 2) return;
+
+    const beats = Math.min(3, hand.length);
+    const step = Math.max(40, Math.floor(windowMs / (beats + 1)));
+    const arm = (key: string, at: number, fn: () => void) => {
+      const t = setTimeout(() => {
+        this.botGs.delete(key);
+        const e = room.engine;
+        if (!e || e.state.phase !== 'playing') return;
+        fn();
+        this.pushState(room);
+      }, at);
+      this.botGs.set(key, t);
+    };
+
+    for (let i = 0; i < beats; i++) {
+      // Deterministic sweep, left to right. A random walk looks like a fault.
+      const idx = Math.min(hand.length - 1, Math.floor((i * hand.length) / beats));
+      arm(`${room.code}:${actorId}:${i}`, step * (i + 1), () => {
+        room.engine?.setGesture(actorId, { at: idx, kind: 'hover' });
+      });
+    }
+    arm(`${room.code}:${actorId}:hold`, step * (beats + 1) - Math.min(120, step), () => {
+      room.engine?.setGesture(actorId, { at: 0, kind: 'holding' });
+    });
+  }
+
+  /** Drop any queued bot hand-animation timers (match over, rematch, leave). */
+  private clearBotGestures(room: Room) {
+    for (const [key, t] of this.botGs) {
+      if (key.startsWith(`${room.code}:`)) {
+        clearTimeout(t);
+        this.botGs.delete(key);
+      }
     }
   }
 
@@ -449,6 +517,24 @@ export class GameHost {
         case 'choose-curse':
           result = engine.chooseCurse(playerId, String(payload.ruleUid));
           break;
+        case 'gesture': {
+          // Pointing at a card, not playing one: no turn, no rules, no version.
+          // `cardUid` is accepted as a convenience but only turned into a
+          // position here — the wire never learns which card it was.
+          const uid = payload.cardUid ? String(payload.cardUid) : '';
+          const idx = uid ? engine.player(playerId).hand.findIndex((c) => c.uid === uid) : -1;
+          const at = idx >= 0 ? idx : Number(payload.at);
+          if (payload.kind === 'clear' || at === undefined || at === null || Number.isNaN(at)) {
+            engine.setGesture(playerId, null);
+          } else {
+            engine.setGesture(playerId, {
+              at,
+              kind: payload.kind === 'holding' ? 'holding' : 'hover',
+            });
+          }
+          this.pushState(room);
+          return { ok: true };
+        }
         case 'peek': {
           const cards = engine.peek(playerId, String(payload.targetId));
           if (!cards) return { ok: false, error: 'Oracle unavailable' };
@@ -459,6 +545,10 @@ export class GameHost {
           return { ok: false, error: 'UNKNOWN_ACTION' };
       }
       if (!result.ok) return { ok: false, error: result.error };
+      // A committed move ends the gesture: the card left the hand, so the
+      // position would point at a different card a frame later. (`gesture` and
+      // `peek` return before reaching here.)
+      engine.setGesture(playerId, null);
       this.pushState(room);
       this.scheduleBot(room);
       return { ok: true };
@@ -495,6 +585,7 @@ export class GameHost {
       room.players.forEach((p) => (p.isHost = p.id === room.hostId));
     }
     this.lastEventsSent.clear();
+    this.clearBotGestures(room);
     this.pushLobby(room);
     return { ok: true };
   }
@@ -519,6 +610,8 @@ export class GameHost {
     }
     this.bindings.delete(clientId);
     this.clientByPlayer.delete(entry.playerId);
+    if (room.engine) room.engine.setGesture(entry.playerId, null);
+    this.clearBotGestures(room);
     this.pushLobby(room);
     this.pushState(room);
   }

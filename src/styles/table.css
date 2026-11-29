@@ -1276,13 +1276,15 @@
 }
 /* Four seats, not eight, so each one finally has room: a wider panel with a
    larger avatar. At eight the ring had to be squeezed to fit, and the names
-   were the first thing to collide. */
+   were the first thing to collide.
+   The hand is drawn in full here — every card, in an arch — so the panel is
+   sized around a hand rather than around a row of five slivers. */
 .opponent {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: auto;
-  width: 208px;
-  padding: 8px 10px 9px;
+  width: 212px;
+  padding: 7px 8px 7px;
   border-radius: 16px;
   border: 3px solid rgba(20, 9, 34, 0.7);
   background: linear-gradient(180deg, rgba(58, 33, 88, 0.94), rgba(30, 15, 48, 0.94));
@@ -1305,8 +1307,8 @@
   gap: 8px;
 }
 .opponent .seat-frame {
-  width: 54px;
-  height: 54px;
+  width: 46px;
+  height: 46px;
   border-width: 3px;
   flex: 0 0 auto;
 }
@@ -1317,7 +1319,7 @@
   min-width: 0;
 }
 .opponent .seat-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   max-width: 136px;
   overflow: hidden;
@@ -1332,17 +1334,61 @@
   padding: 1px 6px;
   border-radius: 8px;
 }
+/* Their hand, held like yours: a small arch of full card backs.
+   The fan used to show at most five cards and put the rest behind a "+2"
+   counter, which made a hand of seven look like a hand of five with a badge.
+   Every card is drawn now, and the overlap tightens as the hand grows. */
 .opponent-hand {
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 70px;
+  /* The row is exactly as tall as the fan the screen computed, so a big hand
+     scales down instead of pushing the seat's badges off the panel. */
+  height: var(--fan-height, 96px);
   margin-top: 6px;
+  padding: 0 2px;
+  /* The pointed card lifts above the fan, so this row must not clip it. */
+  overflow: visible;
+  /* Scale is set per hand, so the whole fan always fits the seat. */
+  transform: scale(var(--fan-scale, 1));
+  transform-origin: 50% 100%;
 }
 .opponent-hand .card-back {
   transform-origin: 50% 90%;
-  transform: rotate(var(--r, 0deg));
+  /* `--l` is the card's place in the arch, `--pointed` is the card being
+     chosen: it rises out of the fan and grows a little, which is the whole
+     point — you should be able to see somebody pick a card from across the
+     table without seeing which one. */
+  transform: translateY(calc(var(--l, 0px) - var(--pointed, 0) * 12px))
+    rotate(var(--r, 0deg)) scale(calc(1 + var(--pointed, 0) * 0.1));
+  transition:
+    transform 0.2s var(--ease-bounce),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+/* Hovering: a card is being read. */
+.opponent-hand .card-back.is-hover {
+  box-shadow:
+    0 8px 0 rgba(0, 0, 0, 0.35),
+    0 14px 22px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(217, 197, 255, 0.75);
+}
+/* Holding: this is the card they are about to play. Louder, and it carries a
+   lime ring, so a committed choice reads at a glance. */
+.opponent-hand .card-back.is-holding {
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.38),
+    0 18px 26px rgba(0, 0, 0, 0.55),
+    0 0 0 3px var(--lime);
+  filter: brightness(1.12);
+}
+/* And the seat itself answers, so you know whose hand is moving. */
+.opponent[data-gesture='hover'] .seat-frame {
+  box-shadow: 0 0 0 3px rgba(217, 197, 255, 0.5), 0 6px 0 rgba(0, 0, 0, 0.4);
+}
+.opponent[data-gesture='holding'] .seat-frame {
+  box-shadow: 0 0 0 4px var(--lime), 0 6px 0 rgba(0, 0, 0, 0.4);
 }
 .hand-more {
   position: absolute;
@@ -1356,7 +1402,7 @@
   padding: 0 5px;
 }
 .opponent .seat-badges {
-  margin-top: 4px;
+  margin-top: 2px;
   flex-wrap: wrap;
   gap: 3px;
 }
@@ -1613,17 +1659,13 @@
     --w: 66px;
     --h: 97px;
   }
-  .opponent-hand .card-back {
-    margin-left: -42px !important;
-  }
+  /* No fixed margin here any more: the fan sets its own overlap per hand size
+     so every card in it stays visible. */
 }
 @media (max-height: 760px) {
   .my-hand {
     min-height: 150px;
     padding-top: 28px;
-  }
-  .opponent-hand {
-    height: 52px;
   }
   .game-screen {
     --card-w: 92px;
@@ -1639,9 +1681,6 @@
   .opponent .seat-frame {
     width: 46px;
     height: 46px;
-  }
-  .opponent-hand {
-    height: 54px;
   }
 }
 
