@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+/**
+ * The hand is held, not dealt into a row.
+ *
+ * Players asked for three things at once: cards that sit together instead of
+ * separated tiles, an arch like a fan in the hand, and a hovered card that
+ * lifts and grows so a small fan is still readable one card at a time. The
+ * arch and the hover both act on `transform`, so they must compose — the old
+ * hover rule replaced the inline transform outright and the fan collapsed on
+ * the way up.
+ *
+ * The size is asserted too: cards were hard to read, so the base card is
+ * bigger and no media query is allowed to quietly shrink it back.
+ */
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ClientGameState } from '../shared/types';
+import { StoreProvider, useStore } from '../src/lib/store';
+import { GameScreen } from '../src/screens/GameScreen';
+import { audio } from '../src/lib/audio';
+import { mockGame } from './helpers/game-harness';
+
+const here = path.resolve(__dirname, '..');
+const cardsCss = readFileSync(path.join(here, 'src/styles/cards.css'), 'utf8');
+const tableCss = readFileSync(path.join(here, 'src/styles/table.css'), 'utf8');
+const tokensCss = readFileSync(path.join(here, 'src/styles/tokens.css'), 'utf8');
+
+/** Every declaration block for a selector, in source order. */
+function rulesFor(css: string, selector: string): string[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'g');
+  return [...css.matchAll(re)].map((m) => m[1]);
+}
+
+const FIVE = ['n:red:2:0', 'n:blue:5:0', 'n:green:7:0', 'n:yellow:9:0', 'n:red:4:0'];
+
+function fiveCardGame(): ClientGameState {
+  return mockGame({
+    youHand: FIVE.map((defId, i) => ({ uid: `f${i}`, defId })),
+    canPlay: Object.fromEntries(FIVE.map((_, i) => [`f${i}`, true])),
+  });
+}
+
+function Harness({ game }: { game: ClientGameState }) {
+  const store = useStore();
+  if (!store.game) (store as unknown as { game: ClientGameState }).game = game;
+  return <GameScreen />;
+}
+
+const renderGame = (game = fiveCardGame()) =>
+  render(
+    <StoreProvider>
+      <Harness game={game} />
+    </StoreProvider>,
+  );
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (q: string) => ({
+      matches: q.includes('hover'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }),
+  });
+});
+
+afterEach(cleanup);
+
+describe('the fan in your hand', () => {
+  it('overlaps the cards into one hand, not a spaced-out row', () => {
+    const [rail] = rulesFor(tableCss, '.hand-rail');
+    expect(rail).toMatch(/--hand-shift:\s*-\d+px/);
+    const [card] = rulesFor(tableCss, '.hand-rail .hand-card');
+    expect(card).toMatch(/margin-left:\s*var\(--hand-shift\)/);
+    // A scrolling rail clips on both axes: a lifted card loses its head.
+    expect(rail).toMatch(/overflow:\s*visible/);
+    expect(rail).not.toMatch(/overflow-x:\s*auto/);
+  });
+
+  it('arches the middle up and lets the ends drop and tilt away', () => {
+    const { container } = renderGame();
+    const hand = [...container.querySelectorAll<HTMLElement>('.hand-card')];
+    expect(hand.length).toBe(5);
+
+    const lift = hand.map((el) => parseFloat(el.style.getPropertyValue('--lift')));
+    const rot = hand.map((el) => parseFloat(el.style.getPropertyValue('--rot')));
+
+    // the middle of the hand is the peak, lifted off the baseline …
+    expect(lift[2]).toBeLessThan(-20);
+    // … and the ends step down to it, symmetrically.
+    // (Up, never down: a card cannot dip off the bottom edge of the screen.)
+    expect(lift[0]).toBe(0);
+    expect(lift[1]).toBeGreaterThan(lift[2]);
+    expect(lift[1]).toBeLessThan(lift[0]);
+    expect(lift[4]).toBeCloseTo(lift[0], 1);
+
+    // a held fan: the ends tilt away from the centre, in opposite directions
+    expect(rot[0]).toBeLessThan(0);
+    expect(rot[4]).toBeGreaterThan(0);
+    expect(rot[2]).toBe(0);
+  });
+
+  it('keeps the arch and the hover lift as one transform', () => {
+    // The hover used to replace the transform outright, which flattened the
+    // fan on the way up. It now adds to --lift and grows the card.
+    const hover = rulesFor(cardsCss, '.hand-card.playable:hover,\n.hand-card.playable:focus-visible');
+    expect(hover.length).toBe(1);
+    expect(hover[0]).toMatch(/var\(--lift/);
+    expect(hover[0]).toMatch(/scale\(1\.2/);
+    // and it must beat the arch peak's stacking order
+    expect(hover[0]).toMatch(/z-index:\s*[6-9]\d/);
+    const selected = rulesFor(cardsCss, '.hand-card.selected');
+    expect(selected[0]).toMatch(/var\(--lift/);
+    expect(selected[0]).toMatch(/z-index:\s*8\d/);
+  });
+
+  it('is big enough to read, and no query shrinks it back', () => {
+    const base = tokensCss.match(/--card-w:\s*(\d+)px/);
+    expect(Number(base?.[1])).toBeGreaterThanOrEqual(100);
+    // every override in the match screen is at least the old hand size
+    for (const m of tableCss.matchAll(/--card-w:\s*(\d+)px/g)) {
+      expect({ value: m[1], ok: Number(m[1]) >= 88 }).toEqual({ value: m[1], ok: true });
+    }
+  });
+
+  it('flips a card sound when the pointer lands on one, once per sweep', () => {
+    const spy = vi.spyOn(audio, 'play').mockImplementation(() => {});
+    const { container } = renderGame();
+    const hand = [...container.querySelectorAll('.hand-card')];
+    fireEvent.mouseEnter(hand[1]);
+    // sweeping across the fan must not machine-gun the sample
+    fireEvent.mouseEnter(hand[2]);
+    fireEvent.mouseEnter(hand[3]);
+    expect(spy.mock.calls.filter(([name]) => name === 'card').length).toBe(1);
+    spy.mockRestore();
+  });
+});

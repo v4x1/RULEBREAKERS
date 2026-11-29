@@ -33,6 +33,12 @@ export function GameScreen() {
    * the same room deals again, and remembered so it never replays mid-match.
    */
   const [dealtFor, setDealtFor] = useState<string | null>(null);
+  /**
+   * A break card (curse, reward, chaos) picked out of the pillar but not yet
+   * played. It is brought to the middle of the screen to be read and confirmed:
+   * those cards change the whole table, so a stray click must not fire one.
+   */
+  const [breakCard, setBreakCard] = useState<Card | null>(null);
 
   const me = game?.players.find((p) => p.id === game.youId);
 
@@ -132,6 +138,37 @@ export function GameScreen() {
     return [...seen.values()].slice(-4);
   }, [game]);
 
+  /**
+   * Send a break card to the middle of the screen, not straight to the table.
+   *
+   * Curses, rewards and chaos change the whole table and cannot be taken back,
+   * so picking one up is a preview: it is shown large in the centre with what
+   * it will do, and nothing is sent until the player confirms. A card that
+   * still needs a target or a colour goes on to the target chooser from there.
+   */
+  const openBreak = useCallback((card: Card) => {
+    audio.play('card');
+    setBreakCard(card);
+  }, []);
+
+  /**
+   * A flip as the pointer lands on a card.
+   *
+   * The recorded card-flip sample lives in /sfx; this is the sound of picking a
+   * card up, so it belongs on hover as well as on play. Two guards, because a
+   * sound that misfires is worse than no sound: it only plays where a pointer
+   * can actually hover, and it is throttled so sweeping across a fan flips once
+   * rather than once per card.
+   */
+  const lastFlip = useRef(0);
+  const hoverFlip = useCallback(() => {
+    if (!window.matchMedia?.('(hover: hover)')?.matches) return;
+    const now = Date.now();
+    if (now - lastFlip.current < 70) return;
+    lastFlip.current = now;
+    audio.play('card');
+  }, []);
+
   const handlePlay = useCallback(
     async (card: Card) => {
       if (!game || !canPlay[card.uid]) return;
@@ -175,6 +212,7 @@ export function GameScreen() {
 
   async function playWithTarget(card: Card, targetId: string, color?: Color) {
     setSelected(null);
+    setBreakCard(null);
     const def = getCardDef(card.defId);
     audio.play(def.category === 'rule' ? 'curse' : 'chaos');
     const res = await act({ type: 'play', cardUid: card.uid, targetId, color });
@@ -504,20 +542,30 @@ export function GameScreen() {
             {mainHand.length === 0 && <div className="hand-empty">No number or action cards left.</div>}
             {mainHand.map((card, i) => {
               const playable = !!canPlay[card.uid];
-              const mid = (mainHand.length - 1) / 2;
-              const rot = Math.max(-7, Math.min(7, (i - mid) * 1.5));
-              const lift = Math.abs(i - mid) * 1.6;
+              // A hand held, not a row of tiles: the cards overlap, the middle
+              // of the fan rises and the ends tilt away — the shape of cards
+              // fanned in the player's own hand.
+              const n = mainHand.length;
+              const mid = (n - 1) / 2;
+              const off = mid === 0 ? 0 : (i - mid) / mid; // -1 … 1
+              const rot = off * 8;
+              // the raise, not the drop: the middle of the fan lifts and the
+              // ends stay on the baseline, so no card can dip off the bottom
+              // edge of the screen on a short window
+              const lift = -(1 - off * off) * 22;
+              const isSelected = selected?.uid === card.uid;
               return (
                 <div
                   key={card.uid}
                   className={`hand-card ${playable ? 'playable' : 'unplayable'} ${
-                    selected?.uid === card.uid ? 'selected' : ''
+                    isSelected ? 'selected' : ''
                   }`}
                   style={{
                     ['--rot' as string]: `${rot}deg`,
-                    transform: `rotate(${rot}deg) translateY(${lift}px)`,
-                    zIndex: selected?.uid === card.uid ? 60 : i,
+                    ['--lift' as string]: `${lift}px`,
+                    zIndex: isSelected ? 60 : i,
                   }}
+                  onMouseEnter={hoverFlip}
                   onClick={() => {
                     if (playable) {
                       audio.play('click');
@@ -563,25 +611,21 @@ export function GameScreen() {
                       className={`side-card ${playable ? 'playable' : ''} ${
                         selected?.uid === card.uid ? 'selected' : ''
                       }`}
+                      onMouseEnter={hoverFlip}
                       onClick={() => {
-                        if (playable) {
-                          audio.play('click');
-                          void handlePlay(card);
-                        } else {
+                        if (!isMyTurn) {
                           audio.play('error');
-                          pushToast({
-                            title: 'NOT YET',
-                            text: !isMyTurn
-                              ? 'Wait for your turn.'
-                              : 'You can only play one break card per turn.',
-                            style: 'bad',
-                          });
+                          pushToast({ title: 'NOT YET', text: 'Wait for your turn.', style: 'bad' });
+                          return;
                         }
+                        // Picked up, not fired: the card comes to the middle
+                        // so it can be read before it is confirmed.
+                        openBreak(card);
                       }}
-                      title={`${def.name} — flip to activate`}
+                      title={`${def.name} — ${playable ? 'pick it up' : 'cannot be played right now'}`}
                     >
                       <span className="side-card-inner">
-                        <CardView card={card} size="small" />
+                        <CardView card={card} />
                       </span>
                       <span className="side-card-tag">
                         {def.category === 'chaos' ? 'CHAOS' : 'RULE'}
@@ -729,6 +773,24 @@ export function GameScreen() {
         </div>
       )}
 
+      {/* a break card, brought to the middle to be read before it is played */}
+      {breakCard && !selected && (
+        <BreakConfirm
+          key={breakCard.uid}
+          card={breakCard}
+          playable={!!canPlay[breakCard.uid]}
+          reason={
+            !isMyTurn ? 'Wait for your turn.' : 'You can only play one break card per turn.'
+          }
+          onCancel={() => setBreakCard(null)}
+          onConfirm={() => {
+            const card = breakCard;
+            setBreakCard(null);
+            void handlePlay(card);
+          }}
+        />
+      )}
+
       {/* targeting chooser for swap / steal / targeted rules */}
       <AnimatePresence>
         {selected && (
@@ -851,6 +913,74 @@ function Notifications() {
         ))}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * A break card, held up in the middle of the screen.
+ *
+ * Curses, rewards and chaos are the cards you cannot take back, and they used
+ * to fire the instant the small card in the pillar was clicked. Now the card
+ * comes to the centre, large enough to read, and waits: Confirm plays it,
+ * Cancel puts it back. Nothing about what a card does lives here.
+ */
+function BreakConfirm({
+  card,
+  playable,
+  reason,
+  onCancel,
+  onConfirm,
+}: {
+  card: Card;
+  playable: boolean;
+  reason: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const def = getCardDef(card.defId);
+  const ruleDef = def.ruleId ? RULE_DEFS[def.ruleId] : null;
+  const kind = ruleDef
+    ? ruleDef.kind === 'reward'
+      ? 'REWARD'
+      : 'CURSE'
+    : 'CHAOS';
+
+  return (
+    <motion.div
+      className="break-confirm-layer"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16 }}
+      onClick={onCancel}
+    >
+      <motion.div
+        className="break-confirm"
+        initial={{ y: 60, scale: 0.86, rotate: -4 }}
+        animate={{ y: 0, scale: 1, rotate: 0 }}
+        exit={{ y: 40, scale: 0.9, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={`break-card-wrap ${def.category === 'chaos' ? 'is-chaos' : ''}`}>
+          <CardView card={card} size="huge" showText />
+        </div>
+        <div className="break-confirm-body">
+          <span className={`break-kind ${kind.toLowerCase()}`}>{kind}</span>
+          <h2 className="break-name">{ruleDef?.name ?? def.name}</h2>
+          <p className="break-text">{ruleDef?.text ?? def.text}</p>
+          <div className="break-actions">
+            <Btn variant="ghost" onClick={onCancel}>
+              Put it back
+            </Btn>
+            <Btn variant="lime" disabled={!playable} onClick={onConfirm}>
+              {playable ? 'Play it' : 'Not playable'}
+            </Btn>
+          </div>
+          {!playable && <p className="break-hint">{reason}</p>}
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
