@@ -47,6 +47,22 @@ const WEBP = { quality: 82, effort: 6 };
 const WELL = { x0: 0.085, x1: 0.915, top: 0.115, bottom: 0.66 };
 /** Break cards lose the bottom of the well to the kind chip. */
 const WELL_CHIP_BOTTOM = 0.588;
+/**
+ * Where a typeset number sits, in card fractions.
+ *
+ * Measured from the supplied number art rather than eyeballed: on a real
+ * number card the painted digit's ink runs from 0.265 to 0.796 of the card
+ * height, so its centre is 0.53 — not the middle of the card, and definitely
+ * not the middle of the well, which stops at 0.66 to clear the rule-text panel
+ * on break cards.
+ *
+ * The measurement is of the *face*, not the drop shadow under it. Including
+ * the shadow pulls the centre up by a few percent and is exactly how the
+ * numeral ended up looking pushed toward the top edge.
+ */
+const NUMBER_CY = 0.53;
+/** How tall the digit's ink is, as a fraction of the card. The art uses 0.53. */
+const NUMBER_INK_H = 0.515;
 
 /**
  * The name rail and the rule-text rail.
@@ -254,7 +270,22 @@ async function glyphLayer(file, box) {
  * other glyph, so a Void 11 sits exactly where a 7 would.
  */
 async function numeralLayer(numeral) {
-  const box = wellBox(false);
+  /*
+   * Fit to the digit's own ink, centred on where the supplied art puts it.
+   *
+   * Two separate corrections, and neither works alone. The digit is fitted to
+   * NUMBER_INK_H so it is the same size as the painted numbers beside it, and
+   * the box is centred on NUMBER_CY. Leaving out the shadow when measuring
+   * matters: the shadow hangs below the digit, so a box that includes it sits
+   * the digit a few percent low inside its own slot — high after centring.
+   */
+  const inkH = Math.round(H * NUMBER_INK_H);
+  const box = {
+    x: Math.round(W * WELL.x0),
+    y: Math.round(H * NUMBER_CY - inkH / 2),
+    w: Math.round(W * (WELL.x1 - WELL.x0)),
+    h: inkH,
+  };
   // Draw it big, then measure and fit — estimating a digit's advance width from
   // a character count is how "11" ended up wider than the card's frame.
   const px = Math.round(box.h);

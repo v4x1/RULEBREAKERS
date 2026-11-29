@@ -29,6 +29,11 @@ const COLOR_HEX: Record<string, string> = {
  * the table rather than the table. The cards are full backs, not slivers: the
  * overlap tightens as the hand grows so a big hand still fits, and a pointed
  * card lifts out of the fan on its own, which is how you see somebody choosing.
+ *
+ * The box these have to fit is deliberately generous. A panel narrower than its
+ * own fan is worse than a wide panel: the fan shrinks, the seat still reserves
+ * a full panel's height, and the table ends up with a big hole between the
+ * seats and a row of tiny cards in it.
  */
 /** The back's own size at `size="fan"`, from cards.css. */
 const FAN_W = 88;
@@ -40,7 +45,15 @@ const FAN_H = 129;
  * asked for, so a full-size fan is worth a slightly taller seat. Overlap is
  * what actually keeps a big hand inside the width; scale is the last resort.
  */
-const SEAT_FAN_BOX = { w: 194, h: 146 };
+const SEAT_FAN_BOX = { w: 240, h: 170 };
+
+/**
+ * The stage is wide and short, so the table is stretched horizontally: the
+ * side seats sit further out and the centre bubbles grow with the stage
+ * instead of staying one fixed size in the middle of a big screen.
+ */
+const SEAT_EDGE_X = 13;
+const SEAT_TOP_Y = 30;
 
 /**
  * How much of each card stays visible, and how big the whole fan ends up.
@@ -153,16 +166,27 @@ export function GameScreen() {
     // is deliberately not on the top edge — a seat panel is taller than it looks
     // (avatar, hand, badges), and a seat pinned at 13% had its avatar clipped
     // off the screen on a short window.
+    /*
+     * Three opponents must read as *around* a table: one on your left, one in
+     * front of you, one on your right. They used to be placed at 14% and 86%
+     * but stacked vertically at 36% and 16%, which on a wide stage put all
+     * three in the same band across the top — the screen said "three panels in
+     * a row", not "three people at a table".
+     *
+     * Now the two side seats sit low and hard against their edges, level with
+     * each other, and the opposite seat sits high on the centre line. The
+     * centre of the table, where the piles are, stays clear between them.
+     */
     const layout: Record<number, Array<[number, number]>> = {
-      1: [[50, 18]],
+      1: [[50, 20]],
       2: [
-        [19, 24],
-        [81, 24],
+        [SEAT_EDGE_X, SEAT_TOP_Y],
+        [100 - SEAT_EDGE_X, SEAT_TOP_Y],
       ],
       3: [
-        [14, 36],
-        [50, 16],
-        [86, 36],
+        [SEAT_EDGE_X, 40],
+        [50, 17],
+        [100 - SEAT_EDGE_X, 40],
       ],
     };
     const spots = layout[n];
@@ -327,24 +351,6 @@ export function GameScreen() {
     },
     [gesture],
   );
-
-  /**
-   * A flip as the pointer lands on a card.
-   *
-   * The recorded card-flip sample lives in /sfx; this is the sound of picking a
-   * card up, so it belongs on hover as well as on play. Two guards, because a
-   * sound that misfires is worse than no sound: it only plays where a pointer
-   * can actually hover, and it is throttled so sweeping across a fan flips once
-   * rather than once per card.
-   */
-  const lastFlip = useRef(0);
-  const hoverFlip = useCallback(() => {
-    if (!window.matchMedia?.('(hover: hover)')?.matches) return;
-    const now = Date.now();
-    if (now - lastFlip.current < 70) return;
-    lastFlip.current = now;
-    audio.play('card');
-  }, []);
 
   /**
    * One hand, not two piles.
@@ -534,7 +540,17 @@ export function GameScreen() {
 
       {/* ---------------- table ---------------- */}
       <div className="table-stage">
-        <div className="table-wrap">
+        <div
+          className="table-wrap"
+          style={
+            {
+              /* Bigger piles on a bigger table. The centre bubbles are the
+                 thing you look at all game; at a fixed size they shrank into
+                 the middle of a wide empty stage. */
+              ['--table-scale' as string]: 'clamp(1, calc((100vh - 300px) / 620), 1.5)',
+            } as React.CSSProperties
+          }
+        >
           {/* the ring: every other player, positioned around the table */}
           <div className="seats-ring">
             {seats.map(({ player, x, y, seatIndex }) => (
@@ -867,10 +883,7 @@ export function GameScreen() {
                       ['--lift' as string]: `${lift}px`,
                       zIndex: isSelected ? 60 : i,
                     }}
-                    onMouseEnter={() => {
-                      hoverFlip();
-                      gesture({ cardUid: card.uid, kind: 'hover' });
-                    }}
+                    onMouseEnter={() => gesture({ cardUid: card.uid, kind: 'hover' })}
                     onMouseLeave={() => gesture({ kind: 'clear' })}
                     onFocus={() => gesture({ cardUid: card.uid, kind: 'hover' })}
                     onBlur={() => gesture({ kind: 'clear' })}

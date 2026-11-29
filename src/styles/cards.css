@@ -316,7 +316,9 @@
    see the playable rules further down, so only one ring is ever drawn. */
 .hand-card.playable:hover,
 .hand-card.playable:focus-visible {
-  transform: translateY(calc(var(--lift, 0px) - 30px)) rotate(var(--rot, 0deg)) scale(1.22);
+  /* A nudge, not a pick-up. The card used to rise 30px and grow 22%, which
+     read as the card being played — it is only your pointer coming to rest. */
+  transform: translateY(calc(var(--lift, 0px) - 12px)) rotate(var(--rot, 0deg)) scale(1.06);
   z-index: 70;
   filter: brightness(1.08) saturate(1.05);
   box-shadow:
@@ -325,7 +327,7 @@
 }
 /* selected stays the highest thing on screen, above any arch peak or hover */
 .hand-card.selected {
-  transform: translateY(calc(var(--lift, 0px) - 38px)) rotate(var(--rot, 0deg)) scale(1.16);
+  transform: translateY(calc(var(--lift, 0px) - 24px)) rotate(var(--rot, 0deg)) scale(1.08);
   z-index: 80;
   box-shadow:
     0 10px 0 rgba(0, 0, 0, 0.34),
