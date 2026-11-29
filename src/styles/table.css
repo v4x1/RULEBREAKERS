@@ -1596,3 +1596,83 @@
     height: 52px;
   }
 }
+
+/* ================================================================== */
+/* THE DEAL                                                           */
+/* Shuffle, then cards out to every seat, before play begins.         */
+/* ================================================================== */
+.deal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(20, 9, 34, 0.72),
+    rgba(10, 4, 18, 0.94) 70%
+  );
+  animation: deal-fade-in 0.3s ease forwards;
+}
+@keyframes deal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.deal-deck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.6));
+}
+
+/* a dealt card flies from the deck to its seat */
+.deal-card {
+  position: absolute;
+  width: 64px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+.deal-card .card-back,
+.deal-face {
+  width: 64px;
+  height: 94px;
+  border-radius: 10px;
+  display: block;
+  object-fit: cover;
+}
+.deal-face {
+  border: 2.5px solid rgba(20, 9, 34, 0.85);
+}
+/* your own cards fly face up, so you see what you were given */
+.deal-card:has(.deal-face) {
+  width: 64px;
+}
+
+.deal-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 16%;
+  transform: translateX(-50%);
+  font-family: var(--hand);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cream);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  animation: deal-caption-pulse 0.9s ease-in-out infinite;
+  white-space: nowrap;
+}
+@keyframes deal-caption-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}

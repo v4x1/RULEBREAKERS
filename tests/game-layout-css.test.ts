@@ -54,9 +54,11 @@ describe('match screen cascade', () => {
     // this: a useMemo added below `if (!game) return null`, so the hook count
     // changed between renders and the screen crashed after the first frame.
     const src = readFileSync(path.resolve(__dirname, '../src/screens/GameScreen.tsx'), 'utf8');
-    // Scope to GameScreen: other components in the file have their own rules.
+    // Scope to GameScreen's own body. Other components in the file legitimately
+    // start with hooks after their own code, and must not trip this.
     const start = src.indexOf('export function GameScreen(');
-    const body = src.slice(start, src.indexOf('\nfunction RuleBadge', start) + 1 || undefined);
+    const nextComponent = src.slice(start + 10).search(/\n(export )?function [A-Z]/);
+    const body = src.slice(start, start + 10 + nextComponent);
     const lines = body.split('\n');
     const firstReturn = lines.findIndex((l) => /^\s+if \(!game\) return null;/.test(l));
     expect(firstReturn).toBeGreaterThan(-1);
