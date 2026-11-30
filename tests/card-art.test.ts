@@ -9,7 +9,9 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { buildBaseDeck, SHADOW_PACK } from '../shared/catalogue';
+import { buildBaseDeck, CHAOS_DEFS, RULE_DEFS, SHADOW_PACK } from '../shared/catalogue';
+// @ts-expect-error — a plain build script, no type declarations
+import { fitDescription, fitName, LAYOUT } from '../scripts/card-text.mjs';
 import { CARD_ART, artFor } from '../src/components/cardArt';
 
 const ART_DIR = path.resolve(__dirname, '../src/assets/card-art');
@@ -49,11 +51,11 @@ describe('card artwork', () => {
    * rule text already typeset, instead of the old crops stacked in the browser.
    */
   it('bakes one finished face per card, all from the supplied sheets', () => {
-    // The catalogue is 50 numbers, 25 actions, 21 rules, 10 chaos and 10 shadow
-    // cards — one baked image each, no shared or borrowed faces.
-    expect(Object.keys(CARD_ART)).toHaveLength(116);
+    // 50 numbers and 25 actions (five colours, black being the Shadow Pack),
+    // 21 rules and 10 chaos cards — one baked image each, no borrowed faces.
+    expect(Object.keys(CARD_ART)).toHaveLength(106);
     const faces = new Set(Object.values(CARD_ART).map((h) => h.split('/').pop()));
-    expect(faces.size).toBe(116);
+    expect(faces.size).toBe(106);
 
     // ...and every card the game can deal resolves to one of them.
     const deck = [...buildBaseDeck('classic'), ...buildBaseDeck('extended'), ...SHADOW_PACK];
@@ -61,6 +63,31 @@ describe('card artwork', () => {
       const href = artFor(d.id);
       expect(href, d.id).toBeTruthy();
       expect(faces.has(href!.split('/').pop()!), d.id).toBe(true);
+    }
+  });
+
+  it('gives every black card its own face', () => {
+    for (const d of SHADOW_PACK) {
+      const name = artFor(d.id)!.split('/').pop();
+      expect(name).toMatch(d.category === 'number' ? /^num-black-\d\.webp$/ : /^act-black-/);
+    }
+  });
+
+  it('fits every description on two lines, at a readable size', () => {
+    for (const def of [...Object.values(RULE_DEFS), ...Object.values(CHAOS_DEFS)]) {
+      const { lines, scale, width } = fitDescription(def.text, 380);
+      expect({ name: def.name, lines: lines.length <= 2 }).toEqual({ name: def.name, lines: true });
+      expect({ name: def.name, scale: scale >= 0.9 }).toEqual({ name: def.name, scale: true });
+      expect(width).toBeLessThanOrEqual(380 * LAYOUT.description.maxW);
+      expect(lines.join(' ')).toBe(def.text);
+    }
+  });
+
+  it('keeps every name inside its rail', () => {
+    for (const def of [...Object.values(RULE_DEFS), ...Object.values(CHAOS_DEFS)]) {
+      const { width, size } = fitName(def.name, 380, LAYOUT.panelName);
+      expect(width).toBeLessThanOrEqual(380 * LAYOUT.panelName.maxW + 0.5);
+      expect({ name: def.name, readable: size >= 380 * 0.06 }).toEqual({ name: def.name, readable: true });
     }
   });
 

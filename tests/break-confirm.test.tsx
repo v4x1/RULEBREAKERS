@@ -74,7 +74,7 @@ describe('break cards are held up before they are played', () => {
     expect(container.querySelector('.break-confirm-layer')).toBeTruthy();
     expect(container.querySelector('.break-confirm .card.huge')).toBeTruthy();
     expect(container.querySelector('.break-name')?.textContent).toBe('Mass Draw');
-    expect(container.querySelector('.break-text')?.textContent).toMatch(/every opponent draws two/i);
+    expect(container.querySelector('.break-text')?.textContent).toMatch(/every opponent draws 2 cards/i);
     expect(sent).toEqual([]);
   });
 

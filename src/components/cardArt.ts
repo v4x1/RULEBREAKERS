@@ -20,6 +20,7 @@ const url = (name: string) =>
 /** Keys are `defId` values from shared/catalogue. */
 export const CARD_ART: Record<string, Art> = {};
 
+// `black` is the Shadow Pack: the same Number and Action cards on black faces.
 for (const color of ['red', 'blue', 'green', 'yellow', 'black'] as const) {
   for (let n = 0; n <= 9; n++) CARD_ART[`n:${color}:${n}`] = url(`num-${color}-${n}`);
   for (const a of ['skip', 'reverse', 'draw2', 'swap', 'steal'] as const) {
@@ -66,26 +67,6 @@ for (const id of [
   'reality-break',
 ] as const) {
   CARD_ART[`c:${id}`] = url(`chaos-${id}`);
-}
-
-/**
- * The Shadow Pack keeps its own ten faces. They are printed on the black body
- * with the same glyphs, so a Void 7 reads as a 7 first and as "from beyond the
- * veil" second — the pack's whole point is that it plays like a normal card.
- */
-for (const id of [
-  'void-7',
-  'void-11',
-  'eclipse-zero',
-  'void-13',
-  'void-5',
-  'shadow-skip',
-  'shadow-reverse',
-  'shadow-draw2',
-  'shadow-steal',
-  'shadow-swap',
-] as const) {
-  CARD_ART[`s:${id}`] = url(`shadow-${id}`);
 }
 
 /** Ids carry a copy suffix (`n:red:7:1`), so match on the stable prefix. */

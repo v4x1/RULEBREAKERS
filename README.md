@@ -123,7 +123,7 @@ connection error. To use a real server from Pages, deploy the Node server
 - Optional vs mandatory drawing, no discard recycle, empty-pile passing.
 - 14 curses + 7 rewards, personal-vs-global priority, newest-wins-with-history.
 - Goblin's Touch tints every coloured card GREEN while preserving printed colour.
-- Dark Curse injects the 10-card Shadow Pack and a real fifth colour.
+- Dark Curse injects the Shadow Pack (black 0–9 and Actions) and a real fifth colour.
 - 10 chaos cards, mirror reflection with a single reflect, Leech, Wanted bounties,
   Compound Tax escalating payments.
 - Effect Breakdown with the 1–10 card creator punishment.

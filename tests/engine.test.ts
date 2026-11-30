@@ -44,10 +44,18 @@ describe('base deck', () => {
     expect(rules).toHaveLength(15);
   });
 
-  it('ships a 10-card Shadow Pack that is not in the base deck', () => {
-    expect(SHADOW_PACK).toHaveLength(10);
-    const base = buildBaseDeck();
-    expect(base.some((d) => d.color === 'black')).toBe(false);
+  it('ships a black Shadow Pack of 0–9 and every Action, outside the base deck', () => {
+    expect(SHADOW_PACK).toHaveLength(15);
+    expect(SHADOW_PACK.every((d) => d.color === 'black' && d.shadow)).toBe(true);
+    expect(SHADOW_PACK.filter((d) => d.category === 'number').map((d) => d.number)).toEqual(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    );
+    expect(SHADOW_PACK.filter((d) => d.category === 'action').map((d) => d.action).sort()).toEqual(
+      ['draw2', 'reverse', 'skip', 'steal', 'swap'],
+    );
+    expect(SHADOW_PACK.every((d) => !d.name.includes('Shadow'))).toBe(true);
+    const base = buildBaseDeck('extended');
+    expect(base.some((d) => d.color === 'black' || d.shadow)).toBe(false);
   });
 });
 
