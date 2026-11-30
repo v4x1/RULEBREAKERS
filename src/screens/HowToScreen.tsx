@@ -179,8 +179,8 @@ export function HowToScreen() {
                 <li><strong>The Leech</strong> — its creator gets a random card whenever the target draws.</li>
                 <li><strong>Wanted</strong> — a bounty for the first opponent to make the target draw.</li>
                 <li>
-                  <strong>Goblin&apos;s Touch</strong> — choose a player (yourself included): every coloured
-                  card they hold or draw becomes GREEN.
+                  <strong>Goblin&apos;s Touch</strong> — every player&apos;s coloured hand cards turn GREEN
+                  until this curse ends.
                 </li>
               </ul>
             </Panel>

@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Curses are aimed, and you can aim one at yourself.
+ * Targeted curses ask who to curse, and you can aim one at yourself. The
+ * chooser offers every player still in the match, yourself included, marked
+ * clearly so it is never picked by mistake.
  *
- * The report: "in cards like the goblin touch i want it to ask who to curse and
- * i can curse my self too". Goblin's Touch was global — it greened every hand at
- * the table, so there was nothing to ask and nothing to choose. It is now a
- * targeted curse like the others, and the chooser offers every player still in
- * the match, yourself included, marked clearly so it is never picked by mistake.
- *
- * Rewards are not aimed (they attach to the player who plays them) and chaos
- * points at other people, so neither should start offering you as a target.
+ * Goblin's Touch hits every player, so it asks nothing. Rewards are not aimed
+ * (they attach to the player who plays them) and chaos points at other people,
+ * so neither should offer you as a target.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -35,10 +32,10 @@ const renderGame = (game: ClientGameState) =>
     </StoreProvider>,
   );
 
-/** A hand holding one goblin's touch, playable. */
-const goblinGame = (over: Partial<ClientGameState> = {}) =>
+/** A hand holding one targeted curse, playable. */
+const curseGame = (over: Partial<ClientGameState> = {}) =>
   mockGame({
-    youHand: [{ uid: 'g1', defId: 'r:goblins-touch' }],
+    youHand: [{ uid: 'g1', defId: 'r:heavy-toll' }],
     canPlay: { g1: true },
     ...over,
   });
@@ -46,18 +43,18 @@ const goblinGame = (over: Partial<ClientGameState> = {}) =>
 // The deal blanks every hand while it runs; these suites assert full hands.
 skipDealAnimation();
 
-describe("Goblin's Touch asks who to curse", () => {
-  it('is a targeted curse in the catalogue', () => {
+describe("Goblin's Touch", () => {
+  it('affects the whole table and asks for no target', () => {
     const def = RULE_DEFS['goblins-touch'];
-    expect(def.scope).toBe('player');
-    expect(def.needs).toBe('target');
-    // and the card text says it is aimed, rather than claiming the whole table
-    expect(def.text).toMatch(/chosen player/i);
-    expect(def.text).not.toMatch(/every hand/i);
+    expect(def.scope).toBe('global');
+    expect(def.needs).toBe('none');
+    expect(def.text).toMatch(/every player/i);
   });
+});
 
+describe('a targeted curse asks who to curse', () => {
   it('opens a chooser that includes you', () => {
-    const { container } = renderGame(goblinGame());
+    const { container } = renderGame(curseGame());
     // pick the card up, then confirm it like any break card
     fireEvent.click(container.querySelector('.hand-card')!);
     fireEvent.click(screen.getByText('Play it'));
@@ -71,7 +68,7 @@ describe("Goblin's Touch asks who to curse", () => {
   });
 
   it('marks yourself so it cannot be picked by accident', () => {
-    const { container } = renderGame(goblinGame());
+    const { container } = renderGame(curseGame());
     fireEvent.click(container.querySelector('.hand-card')!);
     fireEvent.click(screen.getByText('Play it'));
     const you = screen.getByText('Me (you)').closest('button') as HTMLElement;
@@ -81,7 +78,7 @@ describe("Goblin's Touch asks who to curse", () => {
   });
 
   it('puts yourself last, after the other players', () => {
-    const { container } = renderGame(goblinGame());
+    const { container } = renderGame(curseGame());
     fireEvent.click(container.querySelector('.hand-card')!);
     fireEvent.click(screen.getByText('Play it'));
     const names = [...document.querySelectorAll('.modal button')]

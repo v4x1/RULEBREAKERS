@@ -744,8 +744,12 @@ export function GameScreen() {
               )}
               {game.rules.map((rule) => {
                 const def = RULE_DEFS[rule.ruleId];
+                // Goblin's Touch can be moved onto one player by Curse Reversal.
+                const everyone =
+                  def.scope === 'global' &&
+                  (rule.ruleId !== 'goblins-touch' || rule.targetIds.length > 1);
                 const targets =
-                  def.scope === 'global'
+                  everyone
                     ? 'everyone'
                     : rule.targetIds
                         .map((id) => game.players.find((p) => p.id === id)?.name ?? '?')
@@ -761,7 +765,7 @@ export function GameScreen() {
                     </span>
                     <span>{def.name}</span>
                     <span className="chip-targets">
-                      {def.scope === 'global' ? 'ALL' : targets}
+                      {everyone ? 'ALL' : targets}
                     </span>
                     {rule.data.color && (
                       <span

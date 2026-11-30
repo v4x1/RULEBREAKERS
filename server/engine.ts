@@ -951,12 +951,9 @@ export class GameEngine {
   }
 
   /**
-   * Goblin's Touch is aimed, not global.
-   *
-   * It used to green every hand at the table, which made "who do you curse?"
-   * meaningless — the card did the same thing whoever you were thinking of.
-   * Now it lands on one player (or on yourself), and the tint is stored with
-   * that player's cards so it can be lifted again when the curse leaves.
+   * Goblin's Touch turns every player's coloured hand cards GREEN. Only a
+   * Curse that has been moved (Curse Reversal) covers fewer players, so this
+   * works from the rule's target list.
    */
   private applyGoblinsTouch(rule: ActiveRule) {
     for (const id of rule.targetIds) {
@@ -971,7 +968,10 @@ export class GameEngine {
       ruleUid: rule.uid,
       playerId: rule.targetIds[0],
       title: "GOBLIN'S TOUCH",
-      text: `Every coloured card ${names} holds is now GREEN.`,
+      text:
+        rule.targetIds.length === this.state.players.length
+          ? "Every player's coloured cards are now GREEN."
+          : `Every coloured card ${names} holds is now GREEN.`,
       style: 'curse',
     });
     this.log(`Goblin's Touch — ${names}'s coloured cards are now GREEN.`, 'curse');
