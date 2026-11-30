@@ -46,7 +46,7 @@ const FAN_H = 129;
  * asked for, so a full-size fan is worth a slightly taller seat. Overlap is
  * what actually keeps a big hand inside the width; scale is the last resort.
  */
-const SEAT_FAN_BOX = { w: 240, h: 170 };
+const SEAT_FAN_BOX = { w: 206, h: 170 };
 
 /**
  * The stage is wide and short, so the table is stretched horizontally: the
@@ -90,7 +90,8 @@ function fanStyle(index: number, count: number, held: boolean) {
     // Only a *held* card rises or comes forward. Pointing at a card changes
     // nothing at all — not even its place in the stack.
     ['--hold' as string]: held ? '1' : '0',
-    marginLeft: index === 0 ? 0 : -slice,
+    // `slice` is how much of each card stays visible, so overlap by the rest.
+    marginLeft: index === 0 ? 0 : slice - FAN_W,
     zIndex: held ? 20 : index,
   };
 }
@@ -320,7 +321,7 @@ export function GameScreen() {
 
   /** Side cards already played this match, shown as a stack in the pillar. */
   const effectPiles = useMemo(() => {
-    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'chaos' }>();
+    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'reward' | 'chaos' }>();
     if (!game) return [];
     for (const rule of game.rules) {
       const def = RULE_DEFS[rule.ruleId];
@@ -329,7 +330,7 @@ export function GameScreen() {
         uid: rule.uid,
         name: def.name,
         icon: def.icon,
-        kind: 'curse',
+        kind: def.kind,
       });
     }
     for (const ev of game.log) {
@@ -566,6 +567,7 @@ export function GameScreen() {
               <div
                 key={player.id}
                 className={`opponent ${player.isTurn ? 'is-turn' : ''}`}
+                data-spot={x === 50 ? 'front' : x < 50 ? 'left' : 'right'}
                 data-gesture={player.gesture?.kind ?? undefined}
                 style={{ left: `${x}%`, top: `${y}%` }}
               >
@@ -733,7 +735,7 @@ export function GameScreen() {
                       <Glyph name={pile.icon} />
                     </span>
                     <span className="effect-pile-name">{pile.name}</span>
-                    <span className="effect-pile-kind">{pile.kind === 'chaos' ? 'CHAOS' : 'CURSE'}</span>
+                    <span className="effect-pile-kind">{pile.kind.toUpperCase()}</span>
                   </div>
                 ))}
               </div>
@@ -854,6 +856,9 @@ export function GameScreen() {
         <div className="hand-row">
           <div className="my-hand">
             <div
+              style={
+                { ['--hand-gaps' as string]: `${Math.max(1, shownHand.length - 1)}` } as React.CSSProperties
+              }
               className={`hand-rail ${
                 shownHand.length > 16
                   ? 'densest'
@@ -1341,7 +1346,7 @@ function TargetModal({
   return (
     <Modal onClose={onClose}>
       <div className="panel-top">
-        <h2 className="panel-title">{ruleDef?.name ?? (def.category === 'chaos' ? 'Chaos card' : def.name)}</h2>
+        <h2 className="panel-title">{ruleDef?.name ?? def.name}</h2>
         <Btn variant="ghost" size="tiny" onClick={onClose}>
           ✕
         </Btn>

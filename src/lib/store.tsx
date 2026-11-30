@@ -150,7 +150,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const pushToast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = toastSeq.current++;
-    setToasts((prev) => [...prev.slice(-5), { ...t, id }]);
+    // A repeated message replaces itself, and at most three show at once: six
+    // copies of "not playable" used to cover a whole phone screen.
+    setToasts((prev) => [
+      ...prev.filter((x) => x.title !== t.title || x.text !== t.text).slice(-2),
+      { ...t, id },
+    ]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((x) => x.id !== id));
     }, 5200);

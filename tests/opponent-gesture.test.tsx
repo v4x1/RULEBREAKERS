@@ -92,7 +92,8 @@ describe('an opponent\u2019s hand on screen', () => {
       const cards = backs(container);
       const row = container.querySelector('.opponent-hand') as HTMLElement;
       const out = {
-        slice: Math.abs(parseFloat(cards[1].style.marginLeft)),
+        // what stays visible of an 88px card after the next one overlaps it
+        slice: 88 + parseFloat(cards[1].style.marginLeft),
         scale: parseFloat(row.style.getPropertyValue('--fan-scale')),
       };
       unmount();
@@ -118,7 +119,7 @@ describe('an opponent\u2019s hand on screen', () => {
       const { scale, slice } = fan(count);
       const width = (88 + slice * (count - 1)) * scale;
       // (a hair of slack: the slice is a repeating fraction)
-      expect({ count, fits: width <= 240.5 }).toEqual({ count, fits: true });
+      expect({ count, fits: width <= 206.5 }).toEqual({ count, fits: true });
     }
   });
 
