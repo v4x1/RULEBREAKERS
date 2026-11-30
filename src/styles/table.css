@@ -2235,3 +2235,44 @@
     gap: 4px;
   }
 }
+/* popups never run off the screen: they scroll if they must */
+.prompt-card {
+  width: max-content;
+  max-width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 188px);
+  overflow-y: auto;
+}
+@media (max-height: 560px) {
+  .prompt-card {
+    bottom: 8px;
+    max-height: calc(100dvh - 20px);
+  }
+  /* on its side, a phone has room for the card beside its rule, not above it */
+  .break-confirm {
+    flex-direction: row;
+    gap: 18px;
+    padding: 12px 18px;
+    max-height: calc(100dvh - 20px);
+    text-align: left;
+  }
+  .break-confirm .card.huge {
+    --w: 150px;
+    --h: 220px;
+  }
+  .break-confirm-body {
+    align-items: flex-start;
+  }
+}
+/* phone on its side: the effect zone has the whole lower right corner */
+@media (max-height: 480px) {
+  .game-screen .table-wrap > .area-B {
+    width: 190px;
+    max-height: 46%;
+    bottom: -40px;
+  }
+  .game-screen .effect-chip {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    white-space: nowrap;
+  }
+}
