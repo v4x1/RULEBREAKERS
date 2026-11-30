@@ -28,6 +28,11 @@ export const ACTION_GLYPH: Record<ActionKind, string> = {
   steal: 'steal',
 };
 
+/**
+ * Card wording. `text` on every Curse, Reward and Chaos below is printed on the
+ * card face as well as shown in the game: after editing it, run
+ * `npm run build:art` to re-print the cards.
+ */
 export const RULE_DEFS: Record<RuleId, RuleDef> = {
   'color-prison': {
     id: 'color-prison',
@@ -37,7 +42,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target+color',
     icon: 'prison',
     negative: true,
-    text: 'The target cannot play cards of the chosen colour.',
+    text: 'Choose a color. The target cannot play cards of that color.',
   },
   'action-lock': {
     id: 'action-lock',
@@ -47,7 +52,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'lock',
     negative: true,
-    text: 'The target cannot play coloured Action cards.',
+    text: 'The target cannot play Action cards.',
   },
   'heavy-toll': {
     id: 'heavy-toll',
@@ -57,7 +62,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'weight',
     negative: true,
-    text: 'The target draws one card at the start of every one of their turns.',
+    text: 'The target draws 1 card at the beginning of every turn.',
   },
   'open-book': {
     id: 'open-book',
@@ -67,7 +72,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'eye',
     negative: true,
-    text: "The target's hand is visible to everyone.",
+    text: "Reveal the target's entire hand to everyone.",
   },
   'number-lock': {
     id: 'number-lock',
@@ -77,7 +82,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'numbers',
     negative: true,
-    text: 'The target cannot play number cards 7, 8 or 9.',
+    text: 'The target cannot play numbers 7, 8, or 9.',
   },
   'color-freeze': {
     id: 'color-freeze',
@@ -87,7 +92,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'color',
     icon: 'snow',
     negative: true,
-    text: 'Nobody can play the frozen colour.',
+    text: 'Choose a color. Nobody can play that color.',
   },
   'action-tax': {
     id: 'action-tax',
@@ -97,7 +102,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'tax',
     negative: true,
-    text: 'Whenever a player plays an Action card, every other player draws one card.',
+    text: 'Everyone except you draws 1 card after playing an Action card.',
   },
   'reverse-tax': {
     id: 'reverse-tax',
@@ -107,7 +112,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'reverse',
     negative: true,
-    text: 'Whenever the target plays Reverse, they draw one card.',
+    text: 'The target draws 1 card whenever they play Reverse.',
   },
   'dark-curse': {
     id: 'dark-curse',
@@ -117,7 +122,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'moon',
     negative: true,
-    text: 'BLACK becomes a fifth colour. The 10-card Shadow Pack enters the draw system.',
+    text: 'Unlock the fifth color: BLACK. Shadow cards enter the game.',
   },
   'compound-tax': {
     id: 'compound-tax',
@@ -127,7 +132,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'coins',
     negative: true,
-    text: 'The target gains a coin each turn. Every 3 coins triggers a card payment of 2, then 3, then 4 cards…',
+    text: 'Gain 1 debt coin each turn. Every 3 coins trigger an increasing card payment.',
   },
   'mirror-curse': {
     id: 'mirror-curse',
@@ -137,7 +142,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'mirror',
     negative: true,
-    text: 'Negative effects applied to the target are reflected back onto their creator (once).',
+    text: 'Reflect negative effects back onto their creator. Reflections cannot chain.',
   },
   'the-leech': {
     id: 'the-leech',
@@ -147,7 +152,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'leech',
     negative: true,
-    text: 'Whenever the target draws a card, the curse creator receives a random card.',
+    text: 'Whenever the target draws a card, you receive 1 random card.',
   },
   wanted: {
     id: 'wanted',
@@ -157,17 +162,17 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'target',
     icon: 'wanted',
     negative: true,
-    text: 'The first opponent who makes the target draw receives a random card.',
+    text: 'The first opponent who makes the target draw receives 1 random card.',
   },
   'goblins-touch': {
     id: 'goblins-touch',
     name: "Goblin's Touch",
     kind: 'curse',
-    scope: 'player',
-    needs: 'target',
+    scope: 'global',
+    needs: 'none',
     icon: 'goblin',
     negative: true,
-    text: "Chosen player's coloured Number and Action cards become GREEN — and every coloured card they draw while cursed. You may curse yourself.",
+    text: "Turn every player's colored hand cards GREEN until this curse ends.",
   },
   // ------------------------------------------------------------------ rewards
   shield: {
@@ -178,7 +183,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'shield',
     negative: false,
-    text: 'Blocks the next negative Rule or Chaos effect targeting its owner.',
+    text: 'Block the next negative Rule or Chaos effect targeting you.',
   },
   'double-play': {
     id: 'double-play',
@@ -188,7 +193,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'double',
     negative: false,
-    text: 'Its owner may play two eligible main-pile cards per turn.',
+    text: 'Play 2 eligible main-pile cards during your turn.',
   },
   'color-freedom': {
     id: 'color-freedom',
@@ -198,7 +203,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'rainbow',
     negative: false,
-    text: 'Ignores colour-based curses affecting the owner.',
+    text: 'Ignore color-based restrictions from Curses.',
   },
   'draw-guard': {
     id: 'draw-guard',
@@ -208,7 +213,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'guard',
     negative: false,
-    text: 'Reduces incoming draw penalties by one card, to a minimum of zero.',
+    text: 'Reduce incoming draw penalties by 1 card, down to zero.',
   },
   oracle: {
     id: 'oracle',
@@ -218,7 +223,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'oracle',
     negative: false,
-    text: 'Its owner may view another player\u2019s hand. Consumed once used.',
+    text: "Reveal an opponent's entire hand to yourself.",
   },
   'anti-theft': {
     id: 'anti-theft',
@@ -228,7 +233,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'anti',
     negative: false,
-    text: 'Other players cannot steal cards from or swap hands with the owner.',
+    text: 'Protect your hand from Steal One and Swap Hands.',
   },
   'lucky-exit': {
     id: 'lucky-exit',
@@ -238,7 +243,7 @@ export const RULE_DEFS: Record<RuleId, RuleDef> = {
     needs: 'none',
     icon: 'lucky',
     negative: false,
-    text: 'The owner may draw one card and end their turn instead of drawing until they find a playable card. Consumed once used.',
+    text: 'When stuck, draw 1 card and end your turn instead of drawing until playable.',
   },
 };
 
@@ -248,28 +253,28 @@ export const CHAOS_DEFS: Record<ChaosId, ChaosDef> = {
     name: 'Rule Apocalypse',
     icon: 'apocalypse',
     needs: 'none',
-    text: 'Destroy every active Curse and Reward Rule.',
+    text: 'Destroy every active Curse and Reward.',
   },
   'total-exchange': {
     id: 'total-exchange',
     name: 'Total Exchange',
     icon: 'exchange',
     needs: 'none',
-    text: 'Every active player passes their entire hand to the next player in the current direction.',
+    text: 'Everyone passes their entire hand in the current playing direction.',
   },
   'mass-draw': {
     id: 'mass-draw',
     name: 'Mass Draw',
     icon: 'massdraw',
     needs: 'none',
-    text: 'Every opponent draws two cards.',
+    text: 'Every opponent draws 2 cards.',
   },
   'random-fate': {
     id: 'random-fate',
     name: 'Random Fate',
     icon: 'fate',
     needs: 'target',
-    text: 'Choose an opponent: they receive between 1 and 5 randomly generated cards.',
+    text: 'Choose an opponent. Give them 1–5 random cards.',
   },
   'curse-storm': {
     id: 'curse-storm',
@@ -283,35 +288,35 @@ export const CHAOS_DEFS: Record<ChaosId, ChaosDef> = {
     name: 'Clean Slate',
     icon: 'slate',
     needs: 'none',
-    text: 'Remove all active Curses affecting you.',
+    text: 'Remove every active Curse affecting you.',
   },
   'hand-trim': {
     id: 'hand-trim',
     name: 'Hand Trim',
     icon: 'trim',
     needs: 'cards',
-    text: 'Discard up to three cards from your hand without activating their effects.',
+    text: 'Choose up to 3 cards from your hand and discard them.',
   },
   'boon-theft': {
     id: 'boon-theft',
     name: 'Boon Theft',
     icon: 'boon',
     needs: 'reward',
-    text: 'Take an active Reward from another player and transfer its benefit to yourself.',
+    text: "Steal an opponent's active Reward and claim its benefit.",
   },
   'curse-reversal': {
     id: 'curse-reversal',
     name: 'Curse Reversal',
     icon: 'reversal',
     needs: 'curse',
-    text: 'Transfer one Curse affecting you back to its original creator.',
+    text: 'Send one of your active Curses back to its original creator.',
   },
   'reality-break': {
     id: 'reality-break',
     name: 'Reality Break',
     icon: 'reality',
     needs: 'none',
-    text: 'Play one additional Number or Action card, ignoring its normal matching requirement.',
+    text: 'Play one extra Number or Action card, ignoring matching rules.',
   },
 };
 
@@ -319,7 +324,7 @@ export const CHAOS_DEFS: Record<ChaosId, ChaosDef> = {
 // Deck construction
 // ---------------------------------------------------------------------------
 
-function numberDef(color: StandardColor, n: number, copy: number): CardDef {
+function numberDef(color: Color, n: number, copy: number): CardDef {
   return {
     id: `n:${color}:${n}:${copy}`,
     category: 'number',
@@ -455,99 +460,16 @@ export function buildBaseDeck(cursePool: 'classic' | 'extended' = 'classic'): Ca
   return [...numbers, ...actions, ...rules, ...chaos];
 }
 
-/** 10-card Shadow Pack, introduced only by Dark Curse. Not simple recolours. */
+/**
+ * The Shadow Pack: the BLACK version of every Number (0–9) and every Action.
+ *
+ * Same cards, same effects, black faces, no extra powers. It is in no starting
+ * deck — only Dark Curse brings it into play.
+ */
 export const SHADOW_PACK: CardDef[] = [
-  {
-    id: 's:void-7',
-    category: 'number',
-    color: 'black',
-    number: 7,
-    shadow: true,
-    name: 'Void 7',
-    text: 'A number from beyond the veil.',
-  },
-  {
-    id: 's:void-11',
-    category: 'number',
-    color: 'black',
-    number: 11,
-    shadow: true,
-    name: 'Void 11',
-    text: 'Matches other Black cards and the number 11.',
-  },
-  {
-    id: 's:eclipse-zero',
-    category: 'number',
-    color: 'black',
-    number: 0,
-    shadow: true,
-    name: 'Eclipse Zero',
-    text: 'The absence of colour.',
-  },
-  {
-    id: 's:void-13',
-    category: 'number',
-    color: 'black',
-    number: 13,
-    shadow: true,
-    name: 'Void 13',
-    text: 'Unlucky for everyone but you.',
-  },
-  {
-    id: 's:shadow-skip',
-    category: 'action',
-    color: 'black',
-    action: 'skip',
-    shadow: true,
-    name: 'Shadow Skip',
-    text: 'Skip the next player. Black Skip matches any Skip.',
-  },
-  {
-    id: 's:shadow-reverse',
-    category: 'action',
-    color: 'black',
-    action: 'reverse',
-    shadow: true,
-    name: 'Shadow Reverse',
-    text: 'Reverse the flow of the void.',
-  },
-  {
-    id: 's:shadow-draw2',
-    category: 'action',
-    color: 'black',
-    action: 'draw2',
-    shadow: true,
-    name: 'Shadow Draw Two',
-    text: 'Next player draws 2 or stacks a Draw Two.',
-  },
-  {
-    id: 's:shadow-steal',
-    category: 'action',
-    color: 'black',
-    action: 'steal',
-    shadow: true,
-    name: 'Shadow Steal',
-    text: 'Steal a random card from an opponent.',
-  },
-  {
-    id: 's:shadow-swap',
-    category: 'action',
-    color: 'black',
-    action: 'swap',
-    shadow: true,
-    name: 'Shadow Swap',
-    text: 'Swap hands with an opponent.',
-  },
-  {
-    id: 's:void-5',
-    category: 'number',
-    color: 'black',
-    number: 5,
-    shadow: true,
-    name: 'Void 5',
-    text: 'Five fingers of the dark.',
-  },
-];
+  ...Array.from({ length: 10 }, (_, n) => numberDef('black', n, 0)),
+  ...(Object.keys(ACTION_LABEL) as ActionKind[]).map((action) => actionDef('black', action, 0)),
+].map((d) => ({ ...d, shadow: true }));
 
 // Extended catalogue kept available for custom rulesets.
 export const EXTENDED_CURSES: RuleId[] = [

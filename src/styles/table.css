@@ -221,6 +221,8 @@
 
 .draw-stack {
   position: relative;
+  /* keeps the under-cards (z-index -1) behind this card, not behind the table */
+  isolation: isolate;
 }
 .draw-stack::before,
 .draw-stack::after {
@@ -228,6 +230,7 @@
   position: absolute;
   inset: 0;
   border-radius: 14px;
+  z-index: -1;
   background: #2b1647;
   border: 3px solid var(--ink);
 }
@@ -1714,13 +1717,6 @@
 
 /* ----------------------------------------------------------- small screens */
 @media (max-width: 1040px) {
-  .opponent {
-    width: 158px;
-  }
-  .opponent .seat-frame {
-    width: 46px;
-    height: 46px;
-  }
   .break-confirm {
     flex-direction: column;
     gap: 14px;
@@ -1734,12 +1730,6 @@
   .area-B {
     width: 160px;
   }
-  .card.fan {
-    --w: 66px;
-    --h: 97px;
-  }
-  /* No fixed margin here any more: the fan sets its own overlap per hand size
-     so every card in it stays visible. */
 }
 @media (max-height: 760px) {
   .my-hand {
@@ -1749,17 +1739,6 @@
   .game-screen {
     --card-w: 92px;
     --card-h: 134px;
-  }
-  /* A shorter stage means less room between the top of the ring and the deck.
-     The seat panel shrinks a little rather than growing a scrollbar, so all
-     four seats stay whole and clear of the piles. */
-  .opponent {
-    width: 184px;
-    padding: 6px 8px 7px;
-  }
-  .opponent .seat-frame {
-    width: 46px;
-    height: 46px;
   }
 }
 
@@ -2014,4 +1993,286 @@
   color: rgba(217, 197, 255, 0.85);
   max-width: 380px;
   text-align: center;
+}
+
+/* ================================================================== */
+/* FITTING THE TABLE TO THE SCREEN                                    */
+/*                                                                    */
+/* A seat is laid out once, at one size (236px wide, 88px cards — the */
+/* geometry `fanGeometry` computes against), and then scaled whole.   */
+/* Resizing parts of it separately is what let hands outgrow panels.  */
+/* ================================================================== */
+.game-screen {
+  --seat-w: 1;
+  --seat-h: 1;
+  --seat-scale: min(var(--seat-w), var(--seat-h));
+  --hand-w: 104px;
+  --hand-h: 152px;
+}
+.game-screen .opponent {
+  width: 236px;
+  transform: translate(-50%, -50%) scale(var(--seat-scale));
+}
+.game-screen .opponent.is-turn {
+  transform: translate(-50%, -50%) scale(calc(var(--seat-scale) * 1.04));
+}
+/* Seats hang from the screen edge nearest them, so they are never cut off.
+   (`data-spot` wins over the percentage position set inline.) */
+.game-screen .opponent[data-spot='front'] {
+  top: 0 !important;
+  transform: translate(-50%, 0) scale(var(--seat-scale));
+  transform-origin: 50% 0;
+}
+.game-screen .opponent[data-spot='left'] {
+  left: 0 !important;
+  transform: translate(0, -50%) scale(var(--seat-scale));
+  transform-origin: 0 50%;
+}
+.game-screen .opponent[data-spot='right'] {
+  left: auto !important;
+  right: 0;
+  transform: translate(0, -50%) scale(var(--seat-scale));
+  transform-origin: 100% 50%;
+}
+
+/* Your own hand: overlap just enough for the whole fan to fit the window. */
+.game-screen .hand-rail .card {
+  --card-w: var(--hand-w);
+  --card-h: var(--hand-h);
+}
+.game-screen .hand-rail .hand-card + .hand-card {
+  margin-left: min(
+    var(--hand-shift),
+    calc((min(100vw, 1320px) - 56px - var(--hand-w)) / var(--hand-gaps, 1) - var(--hand-w))
+  );
+}
+
+@media (max-height: 820px) {
+  .game-screen {
+    --seat-h: 0.82;
+  }
+}
+@media (max-height: 780px) {
+  .game-screen {
+    --hand-w: 92px;
+    --hand-h: 134px;
+  }
+}
+@media (max-height: 640px) {
+  .game-screen {
+    --seat-h: 0.64;
+  }
+}
+@media (max-width: 1040px) {
+  .game-screen {
+    --seat-w: 0.76;
+  }
+}
+
+/* phones, upright */
+@media (max-width: 640px) {
+  .game-screen {
+    --seat-w: 0.5;
+    --hand-w: 82px;
+    --hand-h: 120px;
+  }
+  /* the room code and buttons get their own strip above the table */
+  .game-screen .table-stage {
+    padding: 48px 6px 0;
+  }
+  .game-screen .opponent[data-spot='left'],
+  .game-screen .opponent[data-spot='right'] {
+    top: 31% !important;
+  }
+  .game-screen .table-wrap > .table-center {
+    top: 60%;
+  }
+  .game-screen .piles {
+    gap: 20px;
+  }
+  .game-screen .table-wrap > .area-B {
+    width: 150px;
+    min-height: 0;
+    max-height: 22%;
+  }
+}
+
+/* phones, on their side: very little height, so everything steps down */
+@media (max-height: 480px) {
+  .game-screen {
+    --seat-h: 0.46;
+    --hand-w: 60px;
+    --hand-h: 88px;
+  }
+  .game-screen .my-hand {
+    min-height: 106px;
+    padding-top: 18px;
+  }
+  .game-screen .table-wrap > .table-center {
+    top: 66%;
+    transform: translate(-50%, -50%) scale(0.56);
+  }
+  .game-screen .table-wrap > .area-B {
+    width: 140px;
+    min-height: 0;
+    max-height: 30%;
+  }
+  .game-screen .game-hud .muted {
+    display: none;
+  }
+}
+/* nothing active: on a small screen the empty zone is just in the way */
+@media (max-width: 640px), (max-height: 480px) {
+  .game-screen .area-B:has(.effect-empty) {
+    display: none;
+  }
+}
+
+/* roomy desktops: bigger cards in your hand, so rule text is easier to read */
+@media (min-height: 700px) and (min-width: 900px) {
+  .game-screen {
+    --hand-w: 114px;
+    --hand-h: 167px;
+  }
+}
+/* shorter laptop screens: keep the colour dots clear of the seat opposite */
+@media (min-height: 481px) and (max-height: 820px) and (min-width: 641px) {
+  .game-screen .table-wrap > .table-center {
+    top: 60%;
+  }
+}
+/* a scaled-down seat still has to be able to say who is sitting in it */
+@media (max-width: 640px), (max-height: 480px) {
+  .game-screen .opponent .seat-name {
+    display: inline-block;
+    font-size: 21px;
+    max-width: 150px;
+  }
+  .game-screen .opponent .hand-count-badge {
+    font-size: 20px;
+    height: auto;
+    min-width: 30px;
+  }
+}
+@media (max-width: 640px) {
+  .game-screen .table-wrap > .table-center {
+    top: 63%;
+  }
+}
+@media (max-height: 480px) {
+  .game-screen {
+    --seat-h: 0.4;
+  }
+  .game-screen .table-wrap > .table-center {
+    top: 68%;
+  }
+}
+/* an effect zone full of rules stays below the seat on your right */
+@media (min-height: 481px) and (max-height: 820px) and (min-width: 641px) {
+  .game-screen .table-wrap > .area-B {
+    max-height: 38%;
+  }
+  .game-screen .opponent[data-spot='left'],
+  .game-screen .opponent[data-spot='right'] {
+    top: 34% !important;
+  }
+  /* the gap under the top seat is narrow here: colour dots and direction drop into it */
+  .game-screen .color-orbs {
+    top: -11px;
+  }
+  .game-screen .direction-pill {
+    top: -7px;
+  }
+}
+/* small screens: the chips already name every active effect and who it hits,
+   so the duplicate tiles above them make way */
+@media (max-width: 640px), (max-height: 480px) {
+  .game-screen .effect-piles {
+    display: none;
+  }
+}
+/* upright phone: the effect zone is a strip between the piles and the turn
+   banner, and the direction sits between the pile captions, clear of the seats */
+@media (max-width: 640px) {
+  .game-screen .table-wrap > .area-B {
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    width: auto;
+    max-height: 84px;
+  }
+  .game-screen .direction-pill {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: -4px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+}
+/* phone on its side: colour dots sit beside the piles, off the seat above */
+@media (max-height: 480px) {
+  .game-screen .color-orbs {
+    position: absolute;
+    left: auto;
+    transform: none;
+    right: calc(100% + 14px);
+    top: 40%;
+    width: max-content;
+  }
+}
+/* upright phone: compact chips, so two full rows fit in the strip */
+@media (max-width: 640px) {
+  .game-screen .table-wrap > .area-B {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+  .game-screen .effect-chip {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+  .game-screen .effect-list {
+    gap: 4px;
+  }
+}
+/* popups never run off the screen: they scroll if they must */
+.prompt-card {
+  width: max-content;
+  max-width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 188px);
+  overflow-y: auto;
+}
+@media (max-height: 560px) {
+  .prompt-card {
+    bottom: 8px;
+    max-height: calc(100dvh - 20px);
+  }
+  /* on its side, a phone has room for the card beside its rule, not above it */
+  .break-confirm {
+    flex-direction: row;
+    gap: 18px;
+    padding: 12px 18px;
+    max-height: calc(100dvh - 20px);
+    text-align: left;
+  }
+  .break-confirm .card.huge {
+    --w: 150px;
+    --h: 220px;
+  }
+  .break-confirm-body {
+    align-items: flex-start;
+  }
+}
+/* phone on its side: the effect zone has the whole lower right corner */
+@media (max-height: 480px) {
+  .game-screen .table-wrap > .area-B {
+    width: 190px;
+    max-height: 46%;
+    bottom: -40px;
+  }
+  .game-screen .effect-chip {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    white-space: nowrap;
+  }
 }

@@ -179,8 +179,8 @@ export function HowToScreen() {
                 <li><strong>The Leech</strong> — its creator gets a random card whenever the target draws.</li>
                 <li><strong>Wanted</strong> — a bounty for the first opponent to make the target draw.</li>
                 <li>
-                  <strong>Goblin&apos;s Touch</strong> — choose a player (yourself included): every coloured
-                  card they hold or draw becomes GREEN.
+                  <strong>Goblin&apos;s Touch</strong> — every player&apos;s coloured hand cards turn GREEN
+                  until this curse ends.
                 </li>
               </ul>
             </Panel>
@@ -232,11 +232,12 @@ export function HowToScreen() {
               <h2>9 · Dark Curse &amp; Black cards</h2>
               <p>
                 Activating <strong>Dark Curse</strong> introduces <strong>BLACK</strong> as a fifth colour
-                and shuffles a 10-card <strong>Shadow Pack</strong> into the draw pile. Black cards match
+                and shuffles the <strong>Shadow Pack</strong> (black 0–9 and the five Actions) into the draw
+                pile. Black cards match
                 other Black cards, and match numbers or symbols across colours as usual.
               </p>
               <div className="howto-cards">
-                {SHADOW_PACK.slice(0, 5).map((d) => (
+                {SHADOW_PACK.filter((_, i) => [0, 4, 7, 10, 14].includes(i)).map((d) => (
                   <CardView key={d.id} card={{ uid: `sp-${d.id}`, defId: d.id }} size="small" />
                 ))}
               </div>

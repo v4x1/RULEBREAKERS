@@ -138,7 +138,14 @@ export interface PendingBase {
 }
 
 export type Pending =
-  | (PendingBase & { type: 'draw2-response'; amount: number; fromId: string; canRespond: boolean })
+  | (PendingBase & {
+      type: 'draw2-response';
+      amount: number;
+      fromId: string;
+      canRespond: boolean;
+      /** uids of the Draw Two cards this player may stack */
+      options?: string[];
+    })
   | (PendingBase & {
       type: 'choose-target';
       effect: string;
@@ -201,6 +208,8 @@ export interface TurnState {
   extraSkips?: number;
   /** Reality Break: the next main-pile card ignores matching */
   ignoreMatchOnce?: boolean;
+  /** an Action card was played and Action Tax has not been collected yet */
+  actionPlayed?: boolean;
   /** chosen colour for a swap/steal continuation etc. */
   note?: string;
 }

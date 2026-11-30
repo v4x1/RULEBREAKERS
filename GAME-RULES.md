@@ -12,7 +12,7 @@ Anything marked **configurable** can be changed without touching the engine's lo
 | Action cards: 5 copies of each action spread across colours (never two colours with a 5th copy in the same colour) | Spec asks for 5 of each but only 25 total. | `buildActionCards()` |
 | Classic match deck uses the 8 listed cursed rules + 7 rewards | "8 selected Curses and 7 Rewards" — the printed default. | `INITIAL_CURSES` / `INITIAL_REWARDS` |
 | Action Tax, Reverse Tax, Compound Tax, Mirror Curse, The Leech, Wanted ship in the **extended** pool | The spec says the larger Curse catalogue stays available for variation; the host can pick the extended pool in the lobby. | lobby "Rule pool", `buildBaseDeck()` |
-| Shadow Pack numbers are 0, 5, 7, 11, 13 (not a recolour of 0–9) | "Distinctive Black cards … not simply recoloured copies". 11 and 13 exist only in the Shadow Pack. | `SHADOW_PACK` |
+| The Shadow Pack is the BLACK version of Numbers 0–9 and of the five Actions (15 cards, one of each) | Same cards and effects with a black identity; no extra powers and no new numbers. | `SHADOW_PACK` |
 | The opening card is always a Number card | An opening Action card would demand a draw/target before anyone has a turn. | `GameEngine.create()` |
 | Random card generation uses the full catalogue (extended rules included) at 50/25/15/10 | Punishment and generator cards should be able to surface any content. | `randomCard()` |
 
@@ -46,10 +46,10 @@ Anything marked **configurable** can be changed without touching the engine's lo
 - **Colour Freeze** can be personal *or* global in the catalogue; whichever applies to the
   player is used with the priority rule above.
 - **Color Freedom** bypasses Color Prison and Color Freeze (personal and global).
-- **Shield** absorbs one negative Rule or Chaos effect aimed at its owner and is then
-  consumed. A global curse (e.g. Color Freeze, Dark Curse) is global — it is not blocked
-  by Shield. Goblin's Touch is **not** global: it is aimed at one player (or at
-  yourself), so a Shield absorbs it like any other targeted curse.
+- **Shield** absorbs one negative Rule or Chaos effect aimed at its owner (a targeted
+  Curse, Mass Draw, Random Fate or a Curse Reversal) and is then consumed. A global Curse
+  (Color Freeze, Action Tax, Dark Curse, Goblin's Touch) is not aimed at anyone, so Shield
+  neither blocks it nor is used up, and Mirror Curse does not reflect it.
 - **Mirror Curse** reflects the *next* negative effect from another player back onto its
   creator exactly once (`data.usesLeft` set to 0). Reflected copies cannot re-reflect,
   so no loops are possible. Mirror Curse itself is never reflected.
@@ -61,12 +61,11 @@ Anything marked **configurable** can be changed without touching the engine's lo
 - **Wanted** pays its bounty to the first opponent who causes the victim to draw, then is
   consumed (that is its "one use").
 - **Heavy Toll / Compound Tax** resolve at the start of the turn, before the player acts.
-- **Goblin's Touch** is aimed at one player, and that player may be you. Every coloured
-  Number/Action card in the target's hand turns green, and so does every coloured card
-  they draw while the curse is active. Nobody else's hand is touched. Rule/Chaos cards
-  are untouched, and the tile on the central pile always shows the printed colour.
-  Removing the curse restores the printed colour of the cards it touched, without
-  disturbing another Goblin's Touch aimed elsewhere.
+- **Goblin's Touch** affects every player. Every coloured Number/Action card in a hand
+  turns green, including cards drawn or received while the curse is active. Rule/Chaos and
+  Black cards are untouched, and the central pile always shows the printed colour.
+  Removing the curse restores the printed colours. (Curse Reversal moves it onto its
+  creator alone.)
 - **Draw Guard** reduces any incoming draw penalty (Draw Two penalty, Mass Draw, taxes, tolls)
   by one, never below zero.
 - **Lucky Exit** is consumed on use: draw exactly one card, end the turn.
@@ -87,7 +86,7 @@ Anything marked **configurable** can be changed without touching the engine's lo
 - Deactivation policy (`RuleDeactivationPolicy`, configurable):
   - `removeUndrawnShadow` — undrawn Shadow cards are removed from the draw pile (default on).
   - `convertBlackInHands` — Black cards in hands become a random standard colour keeping
-    their number or symbol (11 and 13 fall back to a colour's number card) (default on).
+    their number or symbol (default on).
   - `revertCentralBlack` — a Black top card returns the table to the last legal standard
     colour (default on).
 - Activating Dark Curse twice does nothing extra while the first is active.
