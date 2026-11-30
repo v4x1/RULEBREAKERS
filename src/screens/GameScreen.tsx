@@ -947,7 +947,11 @@ export function GameScreen() {
               Draw {myPending.amount}
             </Btn>
             {game.youHand
-              .filter((c) => getCardDef(c.defId).action === 'draw2')
+              .filter((c) =>
+                myPending.options
+                  ? myPending.options.includes(c.uid)
+                  : getCardDef(c.defId).action === 'draw2',
+              )
               .slice(0, 3)
               .map((c) => (
                 <Btn
@@ -1022,7 +1026,7 @@ export function GameScreen() {
                 setTrimMode([]);
               }}
             >
-              Discard {trimMode.length || ''}
+              {trimMode.length ? `Discard ${trimMode.length}` : 'Keep all'}
             </Btn>
           </div>
         </div>

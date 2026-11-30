@@ -224,12 +224,36 @@ export class GameEngine {
   }
 
   private touch() {
+    this.syncGoblinTints();
     this.state.version += 1;
   }
 
+  /**
+   * Green belongs to the cursed hand, not to the card: a card that changes
+   * hands (swap, exchange, steal) or whose curse moves (Curse Reversal) must
+   * pick the tint up, or lose it, along the way.
+   */
+  private syncGoblinTints() {
+    for (const p of this.state.players) {
+      const cursed = this.hasRule(p.id, 'goblins-touch');
+      for (const c of p.hand) {
+        if (cursed) this.tintOne(c);
+        else delete c.tint;
+      }
+    }
+  }
+
+  /**
+   * The card to match: the newest Number or Action card on the pile. Rule and
+   * Chaos cards are side cards — playing one must not hide the number or symbol
+   * the next player is matching.
+   */
   get topCard(): Card | null {
     const d = this.state.discard;
-    return d.length ? d[d.length - 1] : null;
+    for (let i = d.length - 1; i >= 0; i--) {
+      if (isPlayableOnMainPile(getCardDef(d[i].defId))) return d[i];
+    }
+    return null;
   }
 
   get topDef(): CardDef | null {
@@ -276,10 +300,6 @@ export class GameEngine {
 
   doublePlay(playerId: string) {
     return this.hasRule(playerId, 'double-play');
-  }
-
-  private shieldCount(playerId: string) {
-    return this.ruleList(playerId, 'shield').length;
   }
 
   // -------------------------------------------------------------------------
@@ -540,7 +560,7 @@ export class GameEngine {
       if (ts.playsLeft <= 0) return false;
       if (lockedToDrawn && ts.drawnCardUid !== card.uid) return false;
       if (!this.mainMatch(card, ignore)) return false;
-      if (!ignore && this.blockedReason(playerId, card)) return false;
+      if (this.blockedReason(playerId, card)) return false;
       return true;
     }
     if (ts.playsLeft <= 0) return false;
@@ -560,7 +580,7 @@ export class GameEngine {
   // -------------------------------------------------------------------------
   // Draw helpers
   // -------------------------------------------------------------------------
-  private drawFromDeck(playerId: string, count = 1): Card[] {
+  private drawFromDeck(playerId: string, count = 1, drawnBy?: string): Card[] {
     const p = this.player(playerId);
     const out: Card[] = [];
     for (let i = 0; i < count; i++) {
@@ -569,12 +589,12 @@ export class GameEngine {
       p.hand.push(c);
       this.tintIfGoblin(c, playerId);
       out.push(c);
-      this.onPlayerDrew(playerId);
+      this.onPlayerDrew(playerId, drawnBy);
     }
     return out;
   }
 
-  private onPlayerDrew(playerId: string) {
+  private onPlayerDrew(playerId: string, drawnBy?: string) {
     // The Leech: creator of the curse gains a generated card whenever the target draws.
     for (const rule of this.ruleList(playerId, 'the-leech')) {
       const creator = this.state.players.find((pl) => pl.id === rule.creatorId);
@@ -590,9 +610,10 @@ export class GameEngine {
       });
     }
     // Wanted: first opponent who makes the target draw gets a bounty card.
+    // A Draw Two names its sender; otherwise it is whoever's turn it is.
+    const hunterId = drawnBy ?? this.state.turnState.playerId;
     const wanted = this.ruleList(playerId, 'wanted')[0];
-    if (wanted && this.state.turnState.playerId !== playerId) {
-      const hunterId = this.state.turnState.playerId;
+    if (wanted && hunterId !== playerId) {
       const hunter = this.state.players.find((p) => p.id === hunterId);
       if (hunter && hunter.id !== playerId && !hunter.finished) {
         hunter.hand.push(this.randomCard());
@@ -619,6 +640,7 @@ export class GameEngine {
     label: string,
     sourceRuleUid?: string,
     sourceCardUid?: string,
+    drawnBy?: string,
   ): 'done' | 'failed' | 'blocked' {
     if (count <= 0) return 'done';
     let amount = count;
@@ -636,7 +658,7 @@ export class GameEngine {
       this.effectBreakdown(creatorId ?? playerId, label, sourceRuleUid, sourceCardUid);
       return 'failed';
     }
-    const cards = this.drawFromDeck(playerId, amount);
+    const cards = this.drawFromDeck(playerId, amount, drawnBy);
     this.emit('draw:cards', {
       playerId,
       title: label.toUpperCase(),
@@ -743,28 +765,12 @@ export class GameEngine {
       return t && !t.finished;
     });
 
-    if (def.negative) {
-      const blocked: string[] = [];
-      const finalTargets: string[] = [];
-      for (const id of targets) {
-        if (!opts.avoidShield && this.shieldCount(id) > 0) {
-          const shield = this.ruleList(id, 'shield')[0];
-          this.removeRule(shield.uid, 'blocked an effect');
-          blocked.push(id);
-          this.emit('effect:blocked', {
-            playerId: id,
-            title: 'SHIELD',
-            text: `${this.player(id).name}'s Shield blocked ${def.name}.`,
-            style: 'reward',
-          });
-        } else {
-          finalTargets.push(id);
-        }
-      }
-      if (blocked.length) this.log(`A Shield blocked ${def.name}.`, 'reward');
-      if (!finalTargets.length) return null;
+    // Shield stops effects aimed at its owner; a table-wide Curse is not aimed.
+    if (def.negative && def.scope === 'player' && !opts.avoidShield) {
+      const exposed = targets.filter((id) => !this.shieldAbsorbs(id, def.name));
+      if (!exposed.length) return null;
       targets.length = 0;
-      targets.push(...finalTargets);
+      targets.push(...exposed);
     }
 
     this.state.ruleSeq += 1;
@@ -828,12 +834,30 @@ export class GameEngine {
     return rule;
   }
 
+  /** Spend one of the player's Shields on an effect, if they have one. */
+  private shieldAbsorbs(playerId: string, label: string): boolean {
+    const shield = this.ruleList(playerId, 'shield')[0];
+    if (!shield) return false;
+    this.removeRule(shield.uid, 'blocked an effect');
+    this.emit('effect:blocked', {
+      playerId,
+      title: 'SHIELD',
+      text: `${this.player(playerId).name}'s Shield blocked ${label}.`,
+      style: 'reward',
+    });
+    this.log(`A Shield blocked ${label}.`, 'reward');
+    return true;
+  }
+
   removeRule(uid: string, reason = 'removed') {
     const idx = this.state.rules.findIndex((r) => r.uid === uid);
     if (idx < 0) return;
     const [rule] = this.state.rules.splice(idx, 1);
     const def = RULE_DEFS[rule.ruleId];
-    if (rule.ruleId === 'dark-curse') this.deactivateDarkCurse();
+    // BLACK stays open until the last Dark Curse is gone.
+    if (rule.ruleId === 'dark-curse' && !this.state.rules.some((r) => r.ruleId === 'dark-curse')) {
+      this.deactivateDarkCurse();
+    }
     if (rule.ruleId === 'goblins-touch') {
       // Only this curse's victims lose the green: another Goblin's Touch aimed
       // at someone else must survive it.
@@ -1017,12 +1041,8 @@ export class GameEngine {
     delete s.turnState.ignoreMatchOnce;
 
     if (isPlayableOnMainPile(def)) {
-      if (def.color && def.color !== 'black') {
-        s.activeColor = def.color;
-        s.lastStandardColor = def.color;
-      } else if (def.color === 'black') {
-        s.activeColor = 'black';
-      }
+      this.setActiveColor(def);
+      s.turnState.actionPlayed = def.category === 'action';
       this.emit('card:played', {
         playerId,
         cardUid: played.uid,
@@ -1050,6 +1070,55 @@ export class GameEngine {
     }
 
     return this.finishPlay(playerId);
+  }
+
+  private setActiveColor(def: CardDef) {
+    if (!def.color) return;
+    this.state.activeColor = def.color;
+    if (def.color !== 'black') this.state.lastStandardColor = def.color;
+  }
+
+  /** Action Tax: after an Action card, every other player draws one. */
+  private applyActionTax(playerId: string) {
+    const tax = this.globalRules().find((r) => r.ruleId === 'action-tax');
+    if (!tax) return;
+    for (const o of this.activePlayers()) {
+      if (o.id === playerId) continue;
+      // a failed draw has already shattered the tax: stop collecting
+      if (this.effectDraw(o.id, 1, tax.creatorId, 'Action Tax', tax.uid) === 'failed') break;
+    }
+  }
+
+  /**
+   * Draw Two hands the turn straight to the victim and never reaches
+   * `finishPlay`, so the win and the tax are settled here.
+   */
+  private settleDrawTwo(playerId: string) {
+    const p = this.player(playerId);
+    if (!p.finished && p.hand.length === 0) this.checkVictory(playerId);
+    if (this.state.phase !== 'ended') this.applyActionTax(playerId);
+  }
+
+  /** The Draw Two cards this player is actually allowed to stack. */
+  private stackableDrawTwos(playerId: string): string[] {
+    return this.player(playerId)
+      .hand.filter(
+        (c) => getCardDef(c.defId).action === 'draw2' && !this.blockedReason(playerId, c),
+      )
+      .map((c) => c.uid);
+  }
+
+  private openDrawTwo(victim: string, fromId: string, amount: number) {
+    const options = this.stackableDrawTwos(victim);
+    this.setPending({
+      type: 'draw2-response',
+      playerId: victim,
+      amount,
+      fromId,
+      canRespond: options.length > 0,
+      options,
+    });
+    this.setTurnTo(victim);
   }
 
   /** Handles effects that fire after a main-pile card was successfully played. */
@@ -1091,14 +1160,9 @@ export class GameEngine {
 
     if (action === 'draw2') {
       const victim = this.nextPlayerId(playerId);
-      this.setPending({
-        type: 'draw2-response',
-        playerId: victim,
-        amount: 2,
-        fromId: playerId,
-        canRespond: this.player(victim).hand.some((c) => getCardDef(c.defId).action === 'draw2'),
-      });
-      this.setTurnTo(victim);
+      this.settleDrawTwo(playerId);
+      if (this.state.phase === 'ended') return 'await-choice';
+      this.openDrawTwo(victim, playerId, 2);
       this.emit('action:draw2', {
         playerId: victim,
         title: 'DRAW TWO',
@@ -1498,7 +1562,7 @@ export class GameEngine {
           style: 'chaos',
         });
         for (const o of opponents) {
-          if (o.finished) continue;
+          if (o.finished || this.shieldAbsorbs(o.id, 'Mass Draw')) continue;
           this.effectDraw(o.id, 2, playerId, 'Mass Draw', undefined, cardUid);
         }
         return 'resolved';
@@ -1507,17 +1571,7 @@ export class GameEngine {
         const opponents = this.activePlayers().filter((o) => o.id !== playerId);
         if (!opponents.length) return 'resolved';
         if (opts.targetId && opponents.some((o) => o.id === opts.targetId)) {
-          const amount = 1 + this.rng.int(5);
-          const cards = Array.from({ length: amount }, () => this.randomCard());
-          this.player(opts.targetId).hand.push(...cards);
-          this.emit('chaos:fate', {
-            playerId: opts.targetId,
-            title: 'RANDOM FATE',
-            text: `${this.player(opts.targetId).name} receives ${amount} random cards.`,
-            style: 'chaos',
-            payload: { amount },
-          });
-          this.log(`Random Fate — ${amount} cards to ${this.player(opts.targetId).name}.`, 'chaos');
+          this.applyRandomFate(opts.targetId);
           return 'resolved';
         }
         this.setPending({
@@ -1535,7 +1589,7 @@ export class GameEngine {
         for (const o of opponents) {
           const ruleId = this.randomCurseId();
           if (!ruleId) continue;
-          const needsColor = RULE_DEFS[ruleId].needs === 'target+color';
+          const needsColor = RULE_DEFS[ruleId].needs.includes('color');
           this.addRule({
             cardUid,
             ruleId,
@@ -1570,7 +1624,7 @@ export class GameEngine {
           const toDiscard = p.hand.filter((c) => opts.cards!.includes(c.uid)).slice(0, 3);
           if (toDiscard.length) {
             p.hand = p.hand.filter((c) => !opts.cards!.includes(c.uid));
-            s.discard.push(...toDiscard.map((c) => ({ uid: c.uid, defId: c.defId })));
+            s.discard.unshift(...toDiscard.map((c) => ({ uid: c.uid, defId: c.defId })));
             this.emit('chaos:trim', {
               playerId,
               title: 'HAND TRIM',
@@ -1645,19 +1699,7 @@ export class GameEngine {
           return 'resolved';
         }
         if (opts.curseUid && curses.some((r) => r.uid === opts.curseUid)) {
-          const r = curses.find((x) => x.uid === opts.curseUid)!;
-          const creator = r.creatorId;
-          r.targetIds = [creator];
-          r.creatorId = playerId;
-          r.creatorName = p.name;
-          r.seq = (this.state.ruleSeq += 1);
-          this.emit('chaos:reversal', {
-            playerId,
-            title: 'CURSE REVERSAL',
-            text: `${RULE_DEFS[r.ruleId].name} is sent back to ${this.player(creator).name}.`,
-            style: 'chaos',
-          });
-          this.log(`${p.name} reflected ${RULE_DEFS[r.ruleId].name} back to its creator.`, 'chaos');
+          this.reverseCurse(playerId, curses.find((x) => x.uid === opts.curseUid)!);
           return 'resolved';
         }
         this.setPending({
@@ -1685,6 +1727,43 @@ export class GameEngine {
       default:
         return 'resolved';
     }
+  }
+
+  private applyRandomFate(targetId: string) {
+    if (this.shieldAbsorbs(targetId, 'Random Fate')) return;
+    const target = this.player(targetId);
+    const amount = 1 + this.rng.int(5);
+    target.hand.push(...Array.from({ length: amount }, () => this.randomCard()));
+    this.emit('chaos:fate', {
+      playerId: targetId,
+      title: 'RANDOM FATE',
+      text: `${target.name} receives ${amount} random cards.`,
+      style: 'chaos',
+      payload: { amount },
+    });
+    this.log(`Random Fate — ${amount} cards to ${target.name}.`, 'chaos');
+  }
+
+  private reverseCurse(playerId: string, r: ActiveRule) {
+    const p = this.player(playerId);
+    const creator = r.creatorId;
+    const def = RULE_DEFS[r.ruleId];
+    if (def.scope === 'player' && this.shieldAbsorbs(creator, 'Curse Reversal')) {
+      // it leaves you either way; their Shield stops it landing on them
+      this.removeRule(r.uid, 'blocked by Shield');
+      return;
+    }
+    r.targetIds = [creator];
+    r.creatorId = playerId;
+    r.creatorName = p.name;
+    r.seq = (this.state.ruleSeq += 1);
+    this.emit('chaos:reversal', {
+      playerId,
+      title: 'CURSE REVERSAL',
+      text: `${def.name} is sent back to ${this.player(creator).name}.`,
+      style: 'chaos',
+    });
+    this.log(`${p.name} reflected ${def.name} back to its creator.`, 'chaos');
   }
 
   private randomCurseId(): RuleId | null {
@@ -1730,16 +1809,9 @@ export class GameEngine {
     if (!p.finished && p.hand.length === 0) this.checkVictory(playerId);
     if (s.phase === 'ended') return { ok: true };
 
-    // Action Tax: after playing an action card, everyone else draws 1
-    const top = this.topDef;
-    if (top?.category === 'action') {
-      const tax = this.globalRules().find((r) => r.ruleId === 'action-tax');
-      if (tax) {
-        for (const o of this.activePlayers()) {
-          if (o.id === playerId) continue;
-          this.effectDraw(o.id, 1, tax.creatorId, 'Action Tax', tax.uid);
-        }
-      }
+    if (s.turnState.actionPlayed) {
+      s.turnState.actionPlayed = false;
+      this.applyActionTax(playerId);
     }
 
     // (Victory was settled at the top of this method, before any rule effect
@@ -1993,8 +2065,12 @@ export class GameEngine {
       const card = p.hand[idx];
       const def = getCardDef(card.defId);
       if (def.action !== 'draw2') return { ok: false, error: 'Only a Draw Two can stack' };
+      const blocked = this.blockedReason(playerId, card);
+      if (blocked) return { ok: false, error: blocked };
       p.hand.splice(idx, 1);
       s.discard.push({ uid: card.uid, defId: card.defId });
+      this.setActiveColor(def);
+      s.lastPlayedTurn = s.turnCount;
       const amount = pending.amount + 2;
       const victim = this.nextPlayerId(playerId);
       this.clearPending();
@@ -2005,22 +2081,8 @@ export class GameEngine {
         style: 'info',
       });
       this.log(`${p.name} stacked a Draw Two (penalty ${amount}).`);
-      // Action Tax applies to the stacked action card too
-      const tax = this.globalRules().find((r) => r.ruleId === 'action-tax');
-      if (tax) {
-        for (const o of this.activePlayers()) {
-          if (o.id === playerId) continue;
-          this.effectDraw(o.id, 1, tax.creatorId, 'Action Tax', tax.uid);
-        }
-      }
-      this.setPending({
-        type: 'draw2-response',
-        playerId: victim,
-        amount,
-        fromId: playerId,
-        canRespond: this.player(victim).hand.some((c) => getCardDef(c.defId).action === 'draw2'),
-      });
-      this.setTurnTo(victim);
+      this.settleDrawTwo(playerId);
+      if (this.state.phase !== 'ended') this.openDrawTwo(victim, playerId, amount);
       this.touch();
       return { ok: true };
     }
@@ -2029,7 +2091,15 @@ export class GameEngine {
     const amount = pending.amount;
     const from = pending.fromId;
     this.clearPending();
-    const res = this.effectDraw(playerId, amount, from, `Draw Two penalty (${amount})`);
+    const res = this.effectDraw(
+      playerId,
+      amount,
+      from,
+      `Draw Two penalty (${amount})`,
+      undefined,
+      undefined,
+      from,
+    );
     if (res === 'done') {
       this.emit('action:draw2-hit', {
         playerId,
@@ -2065,16 +2135,7 @@ export class GameEngine {
       return this.finishPlay(playerId);
     }
     if (pending.effect === 'random-fate') {
-      const amount = 1 + this.rng.int(5);
-      const target = this.player(targetId);
-      target.hand.push(...Array.from({ length: amount }, () => this.randomCard()));
-      this.emit('chaos:fate', {
-        playerId: targetId,
-        title: 'RANDOM FATE',
-        text: `${target.name} receives ${amount} random cards.`,
-        style: 'chaos',
-      });
-      this.log(`Random Fate — ${amount} cards to ${target.name}.`, 'chaos');
+      this.applyRandomFate(targetId);
       return this.finishPlay(playerId);
     }
     if (pending.effect === 'oracle') {
@@ -2124,10 +2185,12 @@ export class GameEngine {
     if (pending.playerId !== playerId) return { ok: false, error: 'Not your decision' };
     const p = this.player(playerId);
     const chosen = p.hand.filter((c) => cardUids.includes(c.uid)).slice(0, pending.max);
-    if (!chosen.length) return { ok: false, error: 'Select at least one card' };
+    if (!chosen.length && (pending.min > 0 || cardUids.length > 0)) {
+      return { ok: false, error: 'Select a card from your hand' };
+    }
     this.clearPending();
     p.hand = p.hand.filter((c) => !chosen.some((x) => x.uid === c.uid));
-    s.discard.push(...chosen.map((c) => ({ uid: c.uid, defId: c.defId })));
+    s.discard.unshift(...chosen.map((c) => ({ uid: c.uid, defId: c.defId })));
     this.emit('chaos:trim', {
       playerId,
       title: 'HAND TRIM',
@@ -2171,19 +2234,7 @@ export class GameEngine {
     this.clearPending();
     const r = s.rules.find((x) => x.uid === ruleUid);
     if (!r) return { ok: false, error: 'Curse vanished' };
-    const p = this.player(playerId);
-    const creator = r.creatorId;
-    r.targetIds = [creator];
-    r.creatorId = playerId;
-    r.creatorName = p.name;
-    r.seq = (s.ruleSeq += 1);
-    this.emit('chaos:reversal', {
-      playerId,
-      title: 'CURSE REVERSAL',
-      text: `${RULE_DEFS[r.ruleId].name} is sent back to ${this.player(creator).name}.`,
-      style: 'chaos',
-    });
-    this.log(`${p.name} reflected ${RULE_DEFS[r.ruleId].name} back to its creator.`, 'chaos');
+    this.reverseCurse(playerId, r);
     return this.finishPlay(playerId);
   }
 
@@ -2251,8 +2302,8 @@ export class GameEngine {
       const pending = s.pending;
       if (pending.playerId !== playerId) return;
       if (pending.type === 'draw2-response') {
-        const stack = this.player(playerId).hand.find((c) => getCardDef(c.defId).action === 'draw2');
-        if (stack && this.rng.next() < 0.7) this.respondDrawTwo(playerId, { stackCardUid: stack.uid });
+        const stack = this.stackableDrawTwos(playerId)[0];
+        if (stack && this.rng.next() < 0.7) this.respondDrawTwo(playerId, { stackCardUid: stack });
         else this.respondDrawTwo(playerId, {});
         return;
       }
@@ -2340,6 +2391,13 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
 // ---------------------------------------------------------------------------
 // Client snapshot
 // ---------------------------------------------------------------------------
+/** What a viewer may know about the prompt: never what another hand holds. */
+function pendingFor(pending: Pending | null, viewerId: string): Pending | null {
+  if (!pending || pending.playerId === viewerId) return pending;
+  if (pending.type === 'draw2-response') return { ...pending, canRespond: false, options: [] };
+  return { ...pending };
+}
+
 export function toClientState(engine: GameEngine, viewerId: string): ClientGameState {
   const s = engine.state;
   const viewer = s.players.find((p) => p.id === viewerId);
@@ -2390,7 +2448,7 @@ export function toClientState(engine: GameEngine, viewerId: string): ClientGameS
     turnPlayerId: s.turnState.playerId,
     turnState: { ...s.turnState },
     rules: s.rules.map((r) => ({ ...r, def: RULE_DEFS[r.ruleId] })),
-    pending: s.pending && s.pending.playerId === viewerId ? s.pending : s.pending ? { ...s.pending } : null,
+    pending: pendingFor(s.pending, viewerId),
     phase: s.phase,
     winners: [...s.winners].sort((a, b) => a.place - b.place),
     blackActive: s.blackActive,
