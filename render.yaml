@@ -1,0 +1,22 @@
+# One-click deploy for the game server (real cross-device multiplayer).
+#
+# Render → New → Blueprint → pick this repository. It reads this file and
+# creates the service; the only thing left to do afterwards is copy the
+# service URL into the static site's config.js (see DEPLOY-SERVER.md).
+#
+# Why a single web service and not a separate static site: `npm start` serves
+# BOTH the built client and Socket.IO on one port, so there is no CORS setup and
+# no second origin to keep in sync. Play at the service URL directly.
+services:
+  - type: web
+    name: rulebreakers
+    runtime: node
+    plan: free
+    region: frankfurt # closest to Tunisia of the free regions; Dublin/Ohio also fine
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

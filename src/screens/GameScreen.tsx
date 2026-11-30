@@ -882,7 +882,10 @@ export function GameScreen() {
                     style={{
                       ['--rot' as string]: `${rot}deg`,
                       ['--lift' as string]: `${lift}px`,
-                      zIndex: isSelected ? 60 : i,
+                      // Stacking is CSS's job (`:hover` lifts a card in front of
+                      // its neighbours). An inline index here always won, so the
+                      // raised card stayed buried behind the one on its right.
+                      ['--stack' as string]: `${i}`,
                     }}
                     onClick={() => {
                       if (breakCard) {

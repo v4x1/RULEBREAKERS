@@ -111,25 +111,58 @@ describe('the fan in your hand', () => {
     expect(rot[2]).toBe(0);
   });
 
-  it('does nothing at all on hover', () => {
-    // "the fucking animation with the sound still plays when me or someone
-    // hovers over their cards — remove it". There is now NO hover rule for a
-    // hand card: no transform, no ring, no stacking change, no sound.
-    expect(cardsCss).not.toMatch(/\.hand-card[^{]*:hover/);
-    // Selecting is still a lift, so a chosen card is visibly out of the fan.
-    const selected = rulesFor(cardsCss, '.hand-card.selected');
-    expect(selected[0]).toMatch(/var\(--lift/);
-    expect(selected[0]).toMatch(/z-index:\s*8\d/);
-    // Nor does the table: no hover lift on the pile, no hover ring on an
-    // opponent's cards, nothing on a card in the steal picker.
-    const stealHover = tableCss.slice(tableCss.indexOf('.steal-card:hover,'));
-    const stealBlock = stealHover.slice(stealHover.indexOf('{') + 1, stealHover.indexOf('}'));
-    expect(stealBlock).not.toMatch(/scale\(|translateY\(calc/);
-    expect(tableCss).not.toMatch(/\.opponent-hand \.card-back\.is-hover/);
-    expect(tableCss).not.toMatch(/\.draw-pile:hover[^{]*{[^}]*translateY/);
-    // And nothing reacts to the pointer at the source either.
+  it('lifts on hover with motion only — no sound, no ring', () => {
+    // "bring back the animation when i hover over the cards". The complaint was
+    // never about motion: it was the flip SOUND and a ring appearing under a
+    // resting pointer, which made a hover look like a play. Motion is back;
+    // those two stay gone.
+    const hover = rulesFor(cardsCss, '.hand-card:hover');
+    expect(hover.length).toBeGreaterThan(0);
+    const rule = hover.join(' ');
+    expect(rule).toMatch(/translateY\(calc\(var\(--lift/);
+    expect(rule).toMatch(/rotate\(var\(--rot/);
+    expect(rule).toMatch(/scale\(1\.0/);
+    // A hover must never ring the card: the ring means "you can play this".
+    expect(rule).not.toMatch(/box-shadow/);
+    expect(rule).not.toMatch(/outline/);
+    // The base card interpolates, and carries the arch, so the lift eases from
+    // a real starting transform instead of snapping.
+    const [base] = rulesFor(cardsCss, '.hand-card');
+    expect(base).toMatch(/transform:\s*translateY\(var\(--lift/);
+    expect(base).toMatch(/rotate\(var\(--rot/);
+
+    // Nothing emits a gesture or a sound for a pointer that is merely resting.
     expect(gameScreen).not.toMatch(/onMouseEnter/);
     expect(gameScreen).not.toMatch(/onPointerEnter/);
+    const hoverHandlers = gameScreen.match(/onMouseEnter|onPointerEnter/g) ?? [];
+    expect(hoverHandlers).toHaveLength(0);
+
+    // The same rule for the pieces around the table: motion, never a ring.
+    const steal = rulesFor(tableCss, '.steal-card:hover').join(' ');
+    expect(steal).toMatch(/translateY\(calc/);
+    expect(steal).not.toMatch(/box-shadow/);
+    const back = rulesFor(tableCss, '.opponent-hand .card-back:hover').join(' ');
+    expect(back).toMatch(/translateY\(calc/);
+    expect(back).not.toMatch(/box-shadow/);
+    // Holding still rings, because holding IS a committed choice.
+    const holding = rulesFor(tableCss, '.opponent-hand .card-back.is-holding').join(' ');
+    expect(holding).toMatch(/box-shadow/);
+    // And the seat never flares for a pointer.
+    expect(tableCss).not.toMatch(/data-gesture='hover'/);
+
+    // Specificity trap: the hand you play from is styled by
+    // `.hand-rail .hand-card` in table.css, which outranks a plain
+    // `.hand-card:hover`. The hover rule living only in cards.css was silently
+    // dead — the card never moved. It must exist with matching specificity.
+    const railHover = rulesFor(tableCss, '.hand-rail .hand-card:hover').join(' ');
+    expect(railHover).toMatch(/translateY\(calc\(var\(--lift/);
+    expect(railHover).not.toMatch(/box-shadow/);
+    // ...and the arch's stacking order must be overridable, i.e. a CSS variable
+    // rather than an inline z-index that the hover rule can never beat.
+    expect(tableCss).toMatch(/\.hand-rail \.hand-card \{[^}]*z-index:\s*var\(--stack/);
+    // The hand's own stack index is a variable now, not an inline z-index.
+    expect(gameScreen).toMatch(/\['--stack' as string\]:/);
+    expect(gameScreen).not.toMatch(/zIndex: isSelected/);
   });
 
   it('animates the zoom instead of snapping to it', () => {

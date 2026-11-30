@@ -1,12 +1,12 @@
 # Real multiplayer across devices
 
-The site you are looking at is **static**. A static site cannot run a Node
+The Pages site is **static**. A static site cannot run a Node
 process, so there is no socket server on it. In that mode the app runs the real
 engine inside your browser and a room code only resolves between **tabs of the
 same browser**. That is why a code from a friend in another country is refused:
 their room is real, but nothing in your browser can reach it.
 
-There are two pieces, and cross-device play needs both:
+Cross-device play needs a game server. There are two pieces:
 
 1. **A game server** — `server/prod.ts`, a small Node process that owns rooms and
    runs the authoritative engine (`npm start`).
@@ -25,13 +25,26 @@ npm run build     # builds dist/ and type-checks the server
 npm start         # NODE_ENV=production, listens on :3000 (or $PORT)
 ```
 
-### Render (free tier, no card)
+### Render (free tier, no card) — the two-click path
 
-- New → **Web Service** → connect this repository.
-- Build command: `npm ci && npm run build`
-- Start command: `npm start`
-- Health check path: `/` (it serves the SPA)
-- Note the URL, e.g. `https://rulebreakers-server.onrender.com`.
+`render.yaml` in the repository describes the whole service, so:
+
+- Render dashboard → **New** → **Blueprint** → pick this repository → **Deploy**.
+- Then open the service and copy its URL, e.g.
+  `https://rulebreakers.onrender.com`.
+
+Nothing to configure: the blueprint sets `npm ci && npm run build`, `npm start`,
+Node 22, and health-checks `/api/health` — an endpoint that returns
+`{"ok":true,"mode":"server"}`, which is the proof the *server* transport is live
+(as opposed to the browser one).
+
+If you prefer a blank Web Service instead, the same three values work:
+
+| Field | Value |
+| --- | --- |
+| Build command | `npm ci && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
 
 The free tier sleeps after inactivity: the first page load can take ~30 s to
 wake it. That is covered — see *What the app says* below.
@@ -41,11 +54,21 @@ wake it. That is covered — see *What the app says* below.
 Any host that runs `npm start` and exposes `PORT` works. Do **not** serve the
 site from a CDN in front of Socket.IO unless it forwards WebSocket upgrades.
 
-Check it is alive:
+Check it is alive — this is the single most useful URL to open when something
+is wrong:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://YOUR-SERVER/     # 200
+curl -s https://YOUR-SERVER/api/health
+# {"ok":true,"rooms":0,"mode":"server"}
 ```
+
+If that does not answer, nothing else can work: the client will say *"Cannot
+reach the game server… a server problem, not a wrong room code."*
+
+Note: `npm start` serves the built client **and** Socket.IO on the same port, so
+you can play directly at `https://YOUR-SERVER/` — two different devices, no
+second deployment. Pointing the Pages site at it (step 2) is only needed if you
+want the nicer URL.
 
 ## 2. Point the static site at it
 
