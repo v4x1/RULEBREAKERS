@@ -802,7 +802,7 @@ export class GameEngine {
     this.log(`${def.name} activated by ${creator?.name ?? 'someone'}.`, def.kind === 'curse' ? 'curse' : 'reward');
 
     // Mirror Curse reflects negative effects onto their creator, once.
-    if (def.negative && !opts.reflected) {
+    if (def.negative && def.scope === 'player' && !opts.reflected) {
       for (const id of rule.targetIds) {
         if (opts.ruleId === 'mirror-curse') break;
         const mirror = this.ruleList(id, 'mirror-curse').find((m) => m.uid !== rule.uid);

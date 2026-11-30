@@ -161,7 +161,11 @@ export function GameScreen() {
   const seats = useMemo(() => {
     if (!game) return [];
     const meIdx = game.players.findIndex((p) => p.id === game.youId);
-    const ordered = [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
+    // Not seated (-1) must not slice the list into an overlapping pair.
+    const ordered =
+      meIdx < 0
+        ? game.players
+        : [...game.players.slice(meIdx + 1), ...game.players.slice(0, meIdx)];
     const others = ordered.filter((p) => p.id !== game.youId);
     const n = others.length;
     // Centres, as a percentage of the stage, read left to right from your seat:
