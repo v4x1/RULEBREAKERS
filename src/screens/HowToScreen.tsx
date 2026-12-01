@@ -6,17 +6,17 @@ import { AvatarPlaceholder } from '../components/Avatar';
 import { SHADOW_PACK } from '../../shared/catalogue';
 
 const SECTIONS = [
-  { id: 'basics', label: '1 · Basics' },
-  { id: 'matching', label: '2 · Matching' },
-  { id: 'drawing', label: '3 · Drawing' },
-  { id: 'actions', label: '4 · Actions' },
-  { id: 'rules', label: '5 · Rule cards' },
-  { id: 'curses', label: '6 · Curses' },
-  { id: 'rewards', label: '7 · Rewards' },
-  { id: 'chaos', label: '8 · Chaos' },
-  { id: 'dark', label: '9 · Dark Curse' },
-  { id: 'breakdown', label: '10 · Breakdown' },
-  { id: 'winning', label: '11 · Winning' },
+  { id: 'basics', label: '1. Basics' },
+  { id: 'matching', label: '2. Matching' },
+  { id: 'drawing', label: '3. Drawing' },
+  { id: 'actions', label: '4. Actions' },
+  { id: 'rules', label: '5. Rule cards' },
+  { id: 'curses', label: '6. Curses' },
+  { id: 'rewards', label: '7. Rewards' },
+  { id: 'chaos', label: '8. Chaos' },
+  { id: 'dark', label: '9. Dark Curse' },
+  { id: 'breakdown', label: '10. Breakdown' },
+  { id: 'winning', label: '11. Winning' },
 ];
 
 const preview = (defId: string, size: 'small' | 'large' = 'small') => (
@@ -41,14 +41,7 @@ export function HowToScreen() {
         </div>
 
         <div className="row center" style={{ marginBottom: 12 }}>
-          <h2
-            style={{
-              fontSize: 24,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              textShadow: '0 4px 0 rgba(0,0,0,0.35)',
-            }}
-          >
+          <h2 className="howto-heading">
             How to play
           </h2>
         </div>
@@ -61,13 +54,13 @@ export function HowToScreen() {
               </button>
             ))}
             <Btn variant="ghost" size="small" style={{ marginTop: 10 }} onClick={() => setScreen('menu')}>
-              ← Back to menu
+              Back to menu
             </Btn>
           </nav>
 
           <div className="howto-body">
             <Panel className="howto-section"><div id="howto-basics" />
-              <h2>1 · Basics</h2>
+              <h2>1. Basics</h2>
               <p>
                 2–4 players sit around the table. Everyone gets 7 cards and one card starts
                 face-up in the middle. Play a matching card, stack effects, and curse your friends.
@@ -78,20 +71,20 @@ export function HowToScreen() {
               </p>
               <div className="howto-cards">
                 <span className="howto-portrait">
-                  <AvatarPlaceholder size={44} />
+                  <AvatarPlaceholder size={44} seed="Pip" />
                 </span>
                 <span className="howto-portrait">
-                  <AvatarPlaceholder size={44} />
+                  <AvatarPlaceholder size={44} seed="Moxie" />
                 </span>
                 <span className="howto-portrait">
-                  <AvatarPlaceholder size={44} />
+                  <AvatarPlaceholder size={44} seed="Fizz" />
                 </span>
                 <span className="pill" style={{ alignSelf: 'center' }}>7 cards each</span>
               </div>
             </Panel>
 
             <Panel className="howto-section"><div id="howto-matching" />
-              <h2>2 · Matching numbers &amp; colours</h2>
+              <h2>2. Matching numbers &amp; colours</h2>
               <p>
                 Play a card that matches the top card by <strong>colour</strong>, by{' '}
                 <strong>number</strong>, or — for Action cards — by <strong>symbol</strong>.
@@ -109,7 +102,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-drawing" />
-              <h2>3 · Drawing cards</h2>
+              <h2>3. Drawing cards</h2>
               <ul>
                 <li>Drawing is optional while you still hold a playable card.</li>
                 <li>Voluntarily drawing one card lets you play it if it is playable; otherwise your turn ends.</li>
@@ -122,7 +115,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-actions" />
-              <h2>4 · Action cards</h2>
+              <h2>4. Action cards</h2>
               <div className="howto-cards">
                 {preview('a:red:skip:0')}
                 {preview('a:blue:reverse:0')}
@@ -144,7 +137,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-rules" />
-              <h2>5 · Rule cards</h2>
+              <h2>5. Rule cards</h2>
               <p>
                 Rule cards live in the <strong>Effect Zone</strong>, separate from the main pile. They stay
                 active until they are destroyed or resolved. Rules can target one player, several, or everyone.
@@ -156,7 +149,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-curses" />
-              <h2>6 · Curses</h2>
+              <h2>6. Curses</h2>
               <div className="howto-cards">
                 {preview('r:color-prison')}
                 {preview('r:heavy-toll')}
@@ -186,7 +179,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-rewards" />
-              <h2>7 · Rewards</h2>
+              <h2>7. Rewards</h2>
               <div className="howto-cards">
                 {preview('r:shield')}
                 {preview('r:double-play')}
@@ -206,7 +199,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-chaos" />
-              <h2>8 · Chaos cards</h2>
+              <h2>8. Chaos cards</h2>
               <div className="howto-cards">
                 {preview('c:rule-apocalypse')}
                 {preview('c:total-exchange')}
@@ -229,7 +222,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-dark" />
-              <h2>9 · Dark Curse &amp; Black cards</h2>
+              <h2>9. Dark Curse &amp; Black cards</h2>
               <p>
                 Activating <strong>Dark Curse</strong> introduces <strong>BLACK</strong> as a fifth colour
                 and shuffles the <strong>Shadow Pack</strong> (black 0–9 and the five Actions) into the draw
@@ -249,7 +242,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-breakdown" />
-              <h2>10 · Effect Breakdown</h2>
+              <h2>10. Effect Breakdown</h2>
               <p>
                 If a player-created effect cannot complete — for example a forced draw when the pile is
                 empty — the effect cracks and shatters. The original creator of that effect is punished
@@ -261,7 +254,7 @@ export function HowToScreen() {
             </Panel>
 
             <Panel className="howto-section"><div id="howto-winning" />
-              <h2>11 · Winning &amp; rankings</h2>
+              <h2>11. Winning &amp; rankings</h2>
               <ul>
                 <li>The first player to empty their hand takes first place.</li>
                 <li>Play continues; each further finisher takes the next place.</li>
@@ -271,7 +264,7 @@ export function HowToScreen() {
               </ul>
               <div className="row center" style={{ marginTop: 14 }}>
                 <Btn variant="lime" onClick={() => setScreen('play')}>
-                  Play now →
+                  Play now
                 </Btn>
               </div>
             </Panel>

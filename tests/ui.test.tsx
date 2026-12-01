@@ -109,9 +109,9 @@ describe('UI smoke tests', () => {
         <HowToScreen />
       </StoreProvider>,
     );
-    expect(screen.getAllByText('1 · Basics').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('9 · Dark Curse & Black cards').length).toBeGreaterThan(0);
-    expect(screen.getByText('10 · Effect Breakdown')).toBeTruthy();
+    expect(screen.getAllByText('1. Basics').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('9. Dark Curse & Black cards').length).toBeGreaterThan(0);
+    expect(screen.getByText('10. Effect Breakdown')).toBeTruthy();
     cleanup();
   });
 

@@ -141,27 +141,28 @@ export function Segmented({
 }
 
 /** Floating confetti decorations for menus. */
-export function Confetti({ count = 18 }: { count?: number }) {
+export function Confetti({ count = 18, rain = false }: { count?: number; rain?: boolean }) {
   const [bits] = useState(() =>
     Array.from({ length: count }, (_, i) => ({
       id: i,
       left: Math.random() * 100,
-      delay: Math.random() * 18,
-      dur: 14 + Math.random() * 12,
-      size: 6 + Math.random() * 12,
+      // A celebration pours down at once; menu confetti drifts up slowly.
+      delay: rain ? Math.random() * 3 : Math.random() * 18,
+      dur: rain ? 2.6 + Math.random() * 2.4 : 14 + Math.random() * 12,
+      size: rain ? 10 + Math.random() * 12 : 8 + Math.random() * 12,
       color: ['#c7f36b', '#ff7a9c', '#7ed2ff', '#ffd23f', '#c9a6ff'][i % 5],
       round: i % 2 === 0,
     })),
   );
   return (
-    <div className="confetti-field" aria-hidden="true">
+    <div className={`confetti-field ${rain ? 'rain' : ''}`} aria-hidden="true">
       {bits.map((b) => (
         <span
           key={b.id}
           className="confetti-bit"
           style={{
             left: `${b.left}%`,
-            bottom: '-10vh',
+            ...(rain ? { top: '-10vh' } : { bottom: '-10vh' }),
             width: b.size,
             height: b.round ? b.size : b.size * 0.55,
             background: b.color,
@@ -176,34 +177,14 @@ export function Confetti({ count = 18 }: { count?: number }) {
 }
 
 /**
- * Calm background: a smooth vertical gradient with a soft glow and very faint
- * radiating lines. No scenery, no doodles — just depth behind the UI.
+ * The cartoon backdrop: a drifting pattern of cracks, cards and stars, with an
+ * optional sunburst behind the thing the screen is about.
  */
-export function Ambient() {
+export function Ambient({ burst = false }: { burst?: boolean }) {
   return (
     <div className="ambient" aria-hidden="true">
-      <svg className="ambient-rays" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <radialGradient id="ray-fade" cx="50%" cy="34%" r="62%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.14" />
-            <stop offset="55%" stopColor="#ffffff" stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
-          <mask id="ray-mask">
-            <rect width="1440" height="900" fill="url(#ray-fade)" />
-          </mask>
-        </defs>
-        <g mask="url(#ray-mask)" stroke="#efe3ff" strokeWidth="2" opacity="0.5">
-          {Array.from({ length: 18 }, (_, i) => {
-            const a = (i / 18) * Math.PI * 2;
-            const x1 = 720 + Math.cos(a) * 190;
-            const y1 = 330 + Math.sin(a) * 190;
-            const x2 = 720 + Math.cos(a) * 1500;
-            const y2 = 330 + Math.sin(a) * 1500;
-            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />;
-          })}
-        </g>
-      </svg>
+      <div className="toon-pattern" />
+      {burst && <div className="toon-burst" />}
     </div>
   );
 }

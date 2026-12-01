@@ -142,7 +142,7 @@ export function SettingsScreen() {
 
           <div className="row" style={{ marginTop: 14 }}>
             <Btn variant="ghost" size="small" onClick={() => setScreen('menu')}>
-              ← Back
+              Back
             </Btn>
             <div className="spacer" />
             <Btn

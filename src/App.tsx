@@ -28,6 +28,21 @@ export default function App() {
     };
   }, []);
 
+  return (
+    <>
+      <Screen screen={screen} />
+      {/* A sweep of the four card colours covers every change of screen. */}
+      <div key={screen} className="screen-wipe" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+    </>
+  );
+}
+
+function Screen({ screen }: { screen: ReturnType<typeof useStore>['screen'] }) {
   switch (screen) {
     case 'menu':
       return <MenuScreen />;

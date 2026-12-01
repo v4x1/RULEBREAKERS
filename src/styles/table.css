@@ -2041,8 +2041,10 @@
   --card-h: var(--hand-h);
 }
 .game-screen .hand-rail .hand-card + .hand-card {
+  /* a light overlap that follows the card size, tightened only as far as
+     fitting the window needs: fixed pixel steps stacked small cards flat */
   margin-left: min(
-    var(--hand-shift),
+    calc(var(--hand-w) * -0.28),
     calc((min(100vw, 1320px) - 56px - var(--hand-w)) / var(--hand-gaps, 1) - var(--hand-w))
   );
 }
