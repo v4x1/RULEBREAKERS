@@ -66,7 +66,7 @@ describe('live server UI flow', () => {
     const nick = container.querySelector('input.input') as HTMLInputElement;
     expect(nick).toBeTruthy();
     fireEvent.change(nick, { target: { value: 'Tester' } });
-    fireEvent.click(screen.getByText('Create Room →'));
+    fireEvent.click(screen.getByText('Create room'));
 
     await waitFor(
       () => {
@@ -91,7 +91,7 @@ describe('live server UI flow', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Start match →'));
+      fireEvent.click(screen.getByText('Start match'));
     });
 
     await waitFor(() => expect(container.querySelector('.game-screen')).toBeTruthy(), {

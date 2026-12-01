@@ -64,7 +64,7 @@ describe('a targeted curse asks who to curse', () => {
     const you = screen.getByText('Me (you)');
     expect(you).toBeTruthy();
     // the opponent is still there too
-    expect(screen.getByText('Opponent')).toBeTruthy();
+    expect(screen.getAllByText('Opponent').some((el) => el.closest('.modal'))).toBe(true);
   });
 
   it('marks yourself so it cannot be picked by accident', () => {
@@ -74,7 +74,7 @@ describe('a targeted curse asks who to curse', () => {
     const you = screen.getByText('Me (you)').closest('button') as HTMLElement;
     expect(you.title).toMatch(/yourself/i);
     // a visible outline, not just a title
-    expect(you.style.border).toMatch(/var\(--lime\)|rgb/);
+    expect(you.classList.contains('self')).toBe(true);
   });
 
   it('puts yourself last, after the other players', () => {

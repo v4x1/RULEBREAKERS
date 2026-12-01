@@ -1,77 +1,56 @@
 import { useStore } from '../lib/store';
-import { Ambient, Btn, Logo, Panel } from '../components/ui';
+import { Ambient, Btn, Confetti, Logo, Panel } from '../components/ui';
 import { AvatarView } from '../components/Avatar';
 
-const MEDALS = ['🥇', '🥈', '🥉'];
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n % 100) - (n % 10) === 10 ? 0 : n % 10]}`;
 
 export function ResultScreen() {
   const { game, leaveRoom, requestRematch, playerId, room, pushToast } = useStore();
   if (!game) return null;
   const ranked = [...game.winners].sort((a, b) => a.place - b.place);
   const mine = ranked.find((r) => r.playerId === game.youId);
+  const isHost = room?.hostId === playerId;
 
   return (
-    <div className="screen">
-      <Ambient />
+    <div className="screen result-screen">
+      <Ambient burst />
+      <Confetti count={46} rain />
       <div className="screen-inner" style={{ maxWidth: 620 }}>
         <Logo small />
-        <Panel style={{ marginTop: 12 }}>
+        <Panel>
           <div className="panel-top">
             <h2 className="panel-title">Match over</h2>
             <span className="pill">{ranked.length} players</span>
           </div>
 
-          <p className="center-text" style={{ fontSize: 16, marginBottom: 14, color: 'var(--lime)' }}>
-            {mine
-              ? mine.place === 1
-                ? '🏆 You broke every rule and won!'
-                : `You finished in place #${mine.place}.`
-              : 'Final rankings'}
+          <p className="result-verdict">
+            {mine ? (mine.place === 1 ? 'You win!' : `You came ${ordinal(mine.place)}`) : 'Final places'}
           </p>
 
-          <div className={`results-crown ${ranked.length ? 'show' : ''}`}>
-            <span className="results-crown-star" aria-hidden="true">★</span>
-          </div>
-
-          <div className="results-list">
+          {/* The top three stand on blocks, first in the middle. */}
+          <ol className="podium">
             {ranked.map((w) => {
               const p = game.players.find((x) => x.id === w.playerId);
               return (
-                <div
+                <li
                   key={w.playerId}
-                  className={`result-row ${w.place === 1 ? 'first' : ''} ${
-                    w.playerId === game.youId ? 'you' : ''
-                  }`}
+                  className={`podium-spot place-${Math.min(w.place, 4)} ${w.playerId === game.youId ? 'you' : ''}`}
                 >
-                  <span className="result-place">
-                    {MEDALS[w.place - 1] ?? `#${w.place}`}
-                    <span className="result-rank">#{w.place}</span>
+                  <span className="podium-face">
+                    {w.place === 1 && <Crown />}
+                    {p && <AvatarView avatar={p.avatar} size={72} name={p.name} />}
                   </span>
-                  <span
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: '50%',
-                      overflow: 'hidden',
-                      border: '3px solid var(--ink)',
-                      display: 'block',
-                      flex: '0 0 auto',
-                    }}
-                  >
-                    {p && <AvatarView avatar={p.avatar} size={38} />}
-                  </span>
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>
+                  <span className="podium-name">
                     {p?.name ?? 'Player'}
                     {w.playerId === game.youId ? ' (you)' : ''}
                   </span>
-                  <div className="spacer" />
-                  {w.place === 1 && <span className="result-crown">👑</span>}
-                </div>
+                  <span className="podium-block">#{w.place}</span>
+                </li>
               );
             })}
-          </div>
+          </ol>
 
-          <div className="row" style={{ gap: 9 }}>
+          <div className="row" style={{ gap: 12 }}>
             <Btn
               variant="lime"
               style={{ flex: 1 }}
@@ -79,10 +58,10 @@ export function ResultScreen() {
                 const err = await requestRematch();
                 if (err) pushToast({ title: 'REMATCH', text: err, style: 'bad' });
               }}
-              disabled={room?.hostId !== playerId}
-              title={room?.hostId === playerId ? 'Back to the lobby with the same players' : 'Only the host can start a rematch'}
+              disabled={!isHost}
+              title={isHost ? 'Back to the lobby with the same players' : 'Only the host can start a rematch'}
             >
-              {room?.hostId === playerId ? 'Rematch' : 'Waiting for host'}
+              {isHost ? 'Rematch' : 'Waiting for host'}
             </Btn>
             <Btn variant="ghost" onClick={leaveRoom}>
               Main menu
@@ -91,5 +70,20 @@ export function ResultScreen() {
         </Panel>
       </div>
     </div>
+  );
+}
+
+function Crown() {
+  return (
+    <svg className="podium-crown" viewBox="0 0 100 70" aria-hidden="true">
+      <path
+        d="M10 62 4 16l26 20L50 6l20 30 26-20-6 46Z"
+        fill="#ffcb2f"
+        stroke="#1d1135"
+        strokeWidth="7"
+        strokeLinejoin="round"
+      />
+      <circle cx="50" cy="46" r="7" fill="#ff4767" stroke="#1d1135" strokeWidth="4" />
+    </svg>
   );
 }

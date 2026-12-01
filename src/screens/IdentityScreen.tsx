@@ -86,9 +86,9 @@ export function IdentityScreen() {
             >
               <span className="portrait-frame">
                 {avatar.kind === 'upload' ? (
-                  <AvatarView avatar={avatar} size={86} />
+                  <AvatarView avatar={avatar} size={86} name={trimmed} />
                 ) : (
-                  <AvatarPlaceholder size={86} />
+                  <AvatarPlaceholder size={86} seed={trimmed} />
                 )}
               </span>
               <span className="portrait-cta">
@@ -170,8 +170,8 @@ export function IdentityScreen() {
             {busy
               ? 'Connecting…'
               : nextIntent === 'create'
-                ? 'Create Room →'
-                : 'Join Room →'}
+                ? 'Create room'
+                : 'Join room'}
           </Btn>
         </Panel>
       </div>

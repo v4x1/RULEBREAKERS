@@ -65,7 +65,11 @@ export function LobbyScreen() {
           <div className="code-display">
             <div>
               <div className="code-hint">Room code</div>
-              <div className="code-text">{room.code}</div>
+              <div className="code-text">
+                {[...room.code].map((ch, i) => (
+                  <span key={i}>{ch}</span>
+                ))}
+              </div>
             </div>
             <div className="spacer" />
             <Btn variant="ghost" size="small" onClick={copyCode}>
@@ -94,7 +98,7 @@ export function LobbyScreen() {
                   data-seat={i + 1}
                 >
                   <div className="lobby-avatar">
-                    <AvatarView avatar={p.avatar} size={52} />
+                    <AvatarView avatar={p.avatar} size={52} name={p.name} />
                   </div>
                   <span className="lobby-name" title={p.name}>
                     {p.name}
@@ -194,7 +198,7 @@ export function LobbyScreen() {
             <div className="spacer" />
             {isHost ? (
               <Btn variant="lime" onClick={start} disabled={!allReady || busy}>
-                {busy ? 'Starting…' : 'Start match →'}
+                {busy ? 'Starting…' : 'Start match'}
               </Btn>
             ) : (
               <span className="muted" style={{ alignSelf: 'center' }}>

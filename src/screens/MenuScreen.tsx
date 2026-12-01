@@ -2,6 +2,25 @@ import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Confetti, Logo } from '../components/ui';
 import { Glyph } from '../components/Glyph';
+import { artFor } from '../components/cardArt';
+
+/** Real faces from the deck, tossed around the edges of the menu. */
+const SHOWCASE = {
+  left: ['n:red:7', 'c:mass-draw', 'a:blue:reverse'],
+  right: ['n:yellow:3', 'r:goblins-touch', 'a:green:draw2'],
+} as const;
+
+function CardToss({ side }: { side: keyof typeof SHOWCASE }) {
+  return (
+    <div className={`menu-toss ${side}`} aria-hidden="true">
+      {SHOWCASE[side].map((id) => (
+        <span key={id} className="menu-toss-card">
+          <span className="menu-toss-face" style={{ backgroundImage: `url("${artFor(id)}")` }} />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function MenuScreen() {
   const { setScreen } = useStore();
@@ -13,7 +32,9 @@ export function MenuScreen() {
 
   return (
     <div className="screen menu-screen">
-      <Ambient />
+      <Ambient burst />
+      <CardToss side="left" />
+      <CardToss side="right" />
       <div className="menu-stack">
         <Logo />
         <div className="menu-actions">
@@ -23,27 +44,24 @@ export function MenuScreen() {
             </span>
             <span className="menu-action-text">
               <b>Play</b>
-              <i>Start or join a room</i>
             </span>
           </button>
 
-          <button className="menu-action" onClick={() => go('howto')}>
+          <button className="menu-action menu-action-howto" onClick={() => go('howto')}>
             <span className="menu-action-icon" aria-hidden="true">
               <BookIcon />
             </span>
             <span className="menu-action-text">
               <b>How to play</b>
-              <i>11 quick sections</i>
             </span>
           </button>
 
-          <button className="menu-action" onClick={() => go('settings')}>
+          <button className="menu-action menu-action-settings" onClick={() => go('settings')}>
             <span className="menu-action-icon" aria-hidden="true">
               <CogIcon />
             </span>
             <span className="menu-action-text">
               <b>Settings</b>
-              <i>Sound, motion, cards</i>
             </span>
           </button>
         </div>
@@ -109,22 +127,11 @@ export function PlayScreen() {
   const { setScreen, setNextIntent } = useStore();
   return (
     <div className="screen">
-      <Ambient />
+      <Ambient burst />
       <Confetti count={12} />
       <div className="screen-inner">
         <Logo small onClick={() => setScreen('menu')} />
-        <h2
-          style={{
-            fontSize: 26,
-            letterSpacing: '0.16em',
-            textTransform: 'uppercase',
-            color: 'var(--cream)',
-            margin: '14px 0 18px',
-            textShadow: '0 4px 0 rgba(0,0,0,0.35)',
-          }}
-        >
-          Choose your chaos
-        </h2>
+        <h2 className="play-heading">Choose your chaos</h2>
 
         <div className="play-menu-cards">
           <button
@@ -139,7 +146,7 @@ export function PlayScreen() {
               <Glyph name="apocalypse" />
             </span>
             <h3>Create Room</h3>
-            <p>Become the host, get a 5-letter code and invite up to 7 friends.</p>
+            <p>Become the host, get a 5-letter code and invite up to 3 friends.</p>
           </button>
           <button
             className="menu-choice"
@@ -157,8 +164,8 @@ export function PlayScreen() {
           </button>
         </div>
 
-        <Btn variant="ghost" style={{ marginTop: 22 }} onClick={() => setScreen('menu')}>
-          ← Back
+        <Btn variant="ghost" style={{ marginTop: 26 }} onClick={() => setScreen('menu')}>
+          Back
         </Btn>
       </div>
     </div>

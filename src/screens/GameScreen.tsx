@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Callouts } from '../components/Callouts';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Card, ClientGameState, Color } from '../../shared/types';
 import { RULE_DEFS, STANDARD_COLORS, getCardDef } from '../../shared/catalogue';
@@ -498,7 +499,6 @@ export function GameScreen() {
    * instead of being dealt into the same fan as the main game.
    */
 
-  const breakCount = hand.filter(isBreakCard).length;
   /**
    * Your turn, no prompt, and not one card in hand can be played. The engine
    * lets you end the turn from here; the screen has to offer it.
@@ -528,7 +528,7 @@ export function GameScreen() {
     .sort((a, b) => (a.id === game.youId ? 1 : b.id === game.youId ? -1 : 0));
 
   return (
-    <div className={`game-screen ${shake ? 'shake' : ''}`}>
+    <div className={`game-screen ${shake ? 'shake' : ''}`} data-color={game.activeColor}>
       <div className="room-floor" />
 
       {/* ---------------- top bar ---------------- */}
@@ -548,6 +548,7 @@ export function GameScreen() {
 
       {/* ---------------- table ---------------- */}
       <div className="table-stage">
+        <div className="toon-table" aria-hidden="true" />
         <div
           className="table-wrap"
           style={
@@ -573,13 +574,13 @@ export function GameScreen() {
               >
                 <div className="opponent-head">
                   <div className="seat-frame">
-                    <AvatarView avatar={player.avatar} size={44} />
+                    <AvatarView avatar={player.avatar} size={44} name={player.name} />
                     {!player.connected && <span className="offline-tag">off</span>}
                   </div>
                   <div className="opponent-id">
                     <span className="seat-name">
                       {player.name}
-                      {player.isBot ? ' 🤖' : ''}
+                      {player.isBot && <i className="bot-chip">bot</i>}
                     </span>
                     <span className="seat-meta">
                       {player.finished ? (
@@ -660,7 +661,9 @@ export function GameScreen() {
               <div className="piles">
                 <div className="pile-slot">
                   <div
-                    className={`draw-pile ${!isMyTurn || myPending || game.turnState.drew ? 'disabled' : ''}`}
+                    className={`draw-pile ${!isMyTurn || myPending || game.turnState.drew ? 'disabled' : ''} ${
+                      nothingToDo ? 'beckon' : ''
+                    }`}
                     onClick={async () => {
                       if (!isMyTurn || myPending || game.turnState.drew) return;
                       audio.play('draw');
@@ -798,7 +801,7 @@ export function GameScreen() {
       {/* ---------------- bottom HUD ---------------- */}
       <div className="game-hud">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <div className="turn-banner">
+          <div key={game.turnPlayerId} className={`turn-banner ${isMyTurn ? 'mine' : ''}`}>
             <span className="dot" style={{ background: isMyTurn ? 'var(--lime)' : 'var(--light-purple)' }} />
             {isMyTurn
               ? 'YOUR TURN'
@@ -848,8 +851,7 @@ export function GameScreen() {
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
           <span className="muted">
-            {me?.name} · {hand.length} in hand
-            {breakCount > 0 && ` · ${breakCount} break`}
+            {hand.length} {hand.length === 1 ? 'card' : 'cards'} in your hand
           </span>
         </div>
 
@@ -1153,6 +1155,11 @@ export function GameScreen() {
         <div key={fxVisible.seq} className="goblin-wave" />
       )}
       {/* the ritual: shuffle, then deal, before play begins */}
+      <Callouts
+        events={lastEvents}
+        myTurn={isMyTurn && !dealing}
+        enabled={!!settings.animations && !settings.reducedMotion}
+      />
       {dealing && settings.animations && (
         <DealAnimation
           targets={dealTargets}
@@ -1353,7 +1360,7 @@ function TargetModal({
       </div>
       <div className="row center" style={{ marginBottom: 14, gap: 14 }}>
         <CardView card={card} size="large" showText />
-        <p style={{ fontSize: 13, lineHeight: 1.5, maxWidth: 250, color: 'rgba(255,247,232,0.9)' }}>
+        <p className="target-text">
           {ruleDef?.text ?? def.text}
         </p>
       </div>
@@ -1377,9 +1384,9 @@ function TargetModal({
                   height: 44,
                   borderRadius: '50%',
                   background: COLOR_HEX[c],
-                  border: chosenColor === c ? '4px solid #fff' : '3px solid var(--ink)',
+                  border: '4px solid var(--ink)',
                   boxShadow:
-                    chosenColor === c ? `0 0 0 4px ${COLOR_HEX[c]}, 0 4px 0 rgba(0,0,0,0.4)` : '0 4px 0 rgba(0,0,0,0.4)',
+                    chosenColor === c ? '0 0 0 4px #fff, 0 0 0 8px var(--ink)' : '0 5px 0 var(--ink)',
                   cursor: 'pointer',
                 }}
                 title={c}
@@ -1420,25 +1427,11 @@ function TargetModal({
                   }}
                   disabled={needsColor && !chosenColor}
                   title={isYou ? 'Curse yourself' : `Curse ${p.name}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '5px 12px 5px 5px',
-                    borderRadius: 999,
-                    // yourself is outline-lime so it is never picked by accident
-                    border: isYou ? '3px solid var(--lime)' : '3px solid var(--ink)',
-                    background: isYou
-                      ? 'linear-gradient(180deg, #3f5a1e, #23330f)'
-                      : 'linear-gradient(180deg, var(--purple-2), var(--purple-3))',
-                    color: 'var(--cream)',
-                    fontSize: 12.5,
-                    opacity: needsColor && !chosenColor ? 0.5 : 1,
-                    cursor: needsColor && !chosenColor ? 'not-allowed' : 'pointer',
-                  }}
+                  // yourself is outlined differently so it is never picked by accident
+                  className={`target-btn ${isYou ? 'self' : ''}`}
                 >
-                  <span style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', display: 'block' }}>
-                    <AvatarView avatar={p.avatar} size={28} />
+                  <span className="target-face">
+                    <AvatarView avatar={p.avatar} size={28} name={p.name} />
                   </span>
                   {isYou ? `${p.name} (you)` : p.name}
                 </button>
