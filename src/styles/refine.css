@@ -39,13 +39,10 @@ body .screen {
     radial-gradient(120% 80% at 50% -10%, #33267a 0%, rgba(51, 38, 122, 0) 60%),
     linear-gradient(180deg, #1b1344 0%, #120b30 100%);
 }
+/* the drifting card-and-star pattern stays: it is slow and the same colour
+   family as the sky behind it, so it moves without flashing */
 .toon-pattern {
-  animation: none;
-  opacity: 0.1;
-}
-.toon-burst {
-  animation: none;
-  opacity: 0.35;
+  opacity: 1;
 }
 body .room-floor {
   background: radial-gradient(90% 70% at 50% 40%, #241a5a 0%, #150e38 70%, #0e0824 100%);
