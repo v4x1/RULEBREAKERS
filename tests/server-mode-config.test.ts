@@ -57,11 +57,11 @@ describe('runtime server configuration', () => {
     expect(mod.serverUrl()).toBe('https://game.example.com');
   });
 
-  it('stays in local mode when the runtime URL is blank', async () => {
+  it('falls back to P2P mode when the runtime URL is blank', async () => {
     setHost('rulebreakers.pages.dev');
     (window as unknown as { __RB_SERVER_URL: string }).__RB_SERVER_URL = '   ';
     const mod = await import('../src/lib/socket');
-    expect(mod.getMode()).toBe('local');
+    expect(mod.getMode()).toBe('p2p');
     expect(mod.serverUrl()).toBeUndefined();
   });
 

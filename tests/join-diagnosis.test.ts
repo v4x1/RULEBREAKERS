@@ -5,7 +5,8 @@
  * A room code resolves between tabs of the same origin in the same browser.
  * With no other tab open there is nothing to find, so the honest message tells
  * the player to open the lobby tab or create a room — not to re-check letters.
- * This drives the real app path (socket.ts + emitAck), not the transport alone.
+ * This drives the real app path (socket.ts + emitAck), not the transport alone,
+ * with the same-device transport pinned (see beforeEach).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +21,10 @@ beforeEach(() => {
   vi.resetModules();
   sessionStorage.clear();
   localStorage.clear();
+  // Static hosts default to P2P now, which needs real network access to the
+  // signalling service — not available in jsdom. Pin the documented
+  // same-device override: this test is about the BroadcastChannel diagnosis.
+  localStorage.setItem('rulebreakers.transport.v1', 'local');
 });
 
 afterEach(() => {

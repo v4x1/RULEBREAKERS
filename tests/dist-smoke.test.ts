@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const dist = path.resolve(__dirname, '..', 'dist');
 
@@ -35,6 +36,11 @@ describe('built bundle', () => {
   it('mounts the app and reaches the menu without a server', async () => {
     const code = fs.readFileSync(path.join(dist, 'assets', bundleFile()), 'utf8');
     document.body.innerHTML = '<div id="root"></div>';
+    // A visitor on Pages now defaults to P2P, which needs real network access
+    // to the signalling service — unavailable in jsdom. Forcing the documented
+    // same-device override keeps this test deterministic; the P2P protocol
+    // itself is covered end-to-end in tests/p2p-transport.test.ts.
+    window.localStorage.setItem('rulebreakers.transport.v1', 'local');
     // jsdom gaps the app touches at startup.
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -46,16 +52,9 @@ describe('built bundle', () => {
     });
     window.HTMLElement.prototype.scrollIntoView = () => {};
 
-    // Execute the bundle as a classic script (the build is an ES module; strip
-    // the module-only syntax jsdom cannot load from a string).
-    const runnable = code
-      .replace(/^import[^;]+;/gm, '')
-      .replace(/^export[^{]*\{[^}]*\};?$/gm, '')
-      // A classic script has no `import.meta`; asset URLs are absolute in the
-      // built bundle, so the base can be replaced with the page origin.
-      .replace(/import\.meta\.url/g, `'${window.location.origin}/'`);
-    // eslint-disable-next-line no-new-func
-    new Function(runnable)();
+    // Execute the real ES module (it may hold chunks and a dynamic import of
+    // the WebRTC stack — a classic-script string cannot load those).
+    await import(pathToFileURL(path.join(dist, 'assets', bundleFile())).href);
 
     await new Promise((r) => setTimeout(r, 400));
     const root = document.getElementById('root')!;
