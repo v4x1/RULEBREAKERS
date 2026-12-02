@@ -243,11 +243,20 @@ describe('reconnection', () => {
     const code = (created.room as RoomLobbyState).code;
     const joined = await ack(b, 'room:join', { code, name: 'G', avatar: { kind: 'builtin', id: 'nib' } });
     const guestId = joined.playerId as string;
+    const token = joined.token as string;
+    expect(token).toBeTruthy();
     b.disconnect();
 
     const c = connect();
     await waitForConnect(c);
-    const rejoin = await ack(c, 'room:rejoin', { code, playerId: guestId });
+    const rejoin = await ack(c, 'room:rejoin', { code, playerId: guestId, token });
+    expect(rejoin.ok).toBe(true);
+    const intruder = connect();
+    await waitForConnect(intruder);
+    const wrongToken = await ack(intruder, 'room:rejoin', { code, playerId: guestId, token: 'nope' });
+    expect(wrongToken.ok).toBe(false);
+    expect(wrongToken.error).toBe('NOT_IN_ROOM');
+    intruder.disconnect();
     expect(rejoin.ok).toBe(true);
     expect((rejoin.room as RoomLobbyState).players.find((p) => p.id === guestId)?.connected).toBe(true);
     a.disconnect();

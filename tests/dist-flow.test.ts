@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const dist = path.resolve(__dirname, '..', 'dist');
 
@@ -31,6 +32,11 @@ describe('built bundle on a static host', () => {
   it('creates a room with bots and starts a real match', async () => {
     const code = fs.readFileSync(path.join(dist, 'assets', bundleFile()), 'utf8');
     document.body.innerHTML = '<div id="root"></div>';
+    // A visitor on Pages now defaults to P2P, which needs real network access
+    // to the signalling service — unavailable in jsdom. Forcing the documented
+    // same-device override keeps this test deterministic; the P2P protocol
+    // itself is covered end-to-end in tests/p2p-transport.test.ts.
+    window.localStorage.setItem('rulebreakers.transport.v1', 'local');
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: (q: string) => ({
@@ -40,14 +46,7 @@ describe('built bundle on a static host', () => {
       }),
     });
     window.HTMLElement.prototype.scrollIntoView = () => {};
-    const runnable = code
-      .replace(/^import[^;]+;/gm, '')
-      .replace(/^export[^{]*\{[^}]*\};?$/gm, '')
-      // A classic script has no `import.meta`; asset URLs are absolute in the
-      // built bundle, so the base can be replaced with the page origin.
-      .replace(/import\.meta\.url/g, `'${window.location.origin}/'`);
-    // eslint-disable-next-line no-new-func
-    new Function(runnable)();
+    await import(pathToFileURL(path.join(dist, 'assets', bundleFile())).href);
 
     const root = document.getElementById('root')!;
     const waitFor = async (fn: () => boolean, ms = 5000) => {

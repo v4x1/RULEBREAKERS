@@ -1,30 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../../shared/config';
 import { useStore } from '../lib/store';
+import { buildInviteUrl } from '../lib/webrtcHost';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Logo, Panel } from '../components/ui';
 import { AvatarView } from '../components/Avatar';
 
+type Copied = 'code' | 'link' | null;
+
+const CONNECTION_COPY: Record<string, { dot: string; text: string }> = {
+  online: { dot: 'online', text: 'Connected' },
+  connecting: { dot: 'connecting', text: 'Connecting…' },
+  recovering: { dot: 'connecting', text: 'Reconnecting…' },
+  'host-gone': { dot: 'offline', text: 'Host disconnected' },
+  error: { dot: 'offline', text: 'Connection problem' },
+  idle: { dot: 'offline', text: 'Disconnected' },
+};
+
 export function LobbyScreen() {
-  const { room, playerId, toggleReady, addBot, removeBot, startGame, leaveRoom, connection } =
-    useStore();
-  const [copied, setCopied] = useState(false);
+  const {
+    room,
+    playerId,
+    toggleReady,
+    addBot,
+    removeBot,
+    startGame,
+    leaveRoom,
+    connection,
+    transportMode,
+    p2p,
+  } = useStore();
+  const [copied, setCopied] = useState<Copied>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [startingHand, setStartingHand] = useState(7);
   const [cursePool, setCursePool] = useState<'classic' | 'extended'>('classic');
-
-  if (!room) return null;
-  const me = room.players.find((p) => p.id === playerId);
-  const isHost = room.hostId === playerId;
   // Someone arriving or leaving, heard even when it is not you who pressed it.
-  const seen = useRef(room.players.length);
+  const seen = useRef(room?.players.length ?? 0);
   useEffect(() => {
+    if (!room) return;
     const n = room.players.length;
     if (n > seen.current) audio.play('join');
     else if (n < seen.current) audio.play('leave');
     seen.current = n;
-  }, [room.players.length]);
+  }, [room?.players.length]);
+
+  if (!room) return null;
+  const me = room.players.find((p) => p.id === playerId);
+  const isHost = room.hostId === playerId;
+  const hostGone = transportMode === 'p2p' && p2p?.status === 'host-gone';
+  const statusKey =
+    transportMode === 'p2p' && p2p
+      ? p2p.status
+      : connection === 'online'
+        ? 'online'
+        : connection === 'connecting'
+          ? 'connecting'
+          : 'idle';
+  const conn = CONNECTION_COPY[statusKey] ?? CONNECTION_COPY.idle;
   const allReady = room.players.length >= MIN_PLAYERS && room.players.every((p) => p.ready);
 
   async function start() {
@@ -35,14 +68,66 @@ export function LobbyScreen() {
     setBusy(false);
   }
 
+  function flash(kind: Exclude<Copied, null>) {
+    setCopied(kind);
+    window.setTimeout(() => setCopied(null), 1600);
+  }
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      /* fall through to the legacy path */
+    }
+    // Clipboard API can be unavailable (non-secure context, denied permission).
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   function copyCode() {
-    navigator.clipboard?.writeText(room!.code).then(
-      () => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      },
-      () => setCopied(false),
-    );
+    void copyText(room!.code).then((ok) => ok && flash('code'));
+  }
+
+  function inviteLink(): string {
+    return buildInviteUrl(room!.code);
+  }
+
+  function copyInviteLink() {
+    void copyText(inviteLink()).then((ok) => ok && flash('link'));
+  }
+
+  async function shareInvite() {
+    const url = inviteLink();
+    const shareData = {
+      title: 'RULEBREAKERS — room invite',
+      text: `Join my RULEBREAKERS room with code ${room!.code}`,
+      url,
+    };
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        // A dismissed share sheet is not an error; anything else falls back to copy.
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    void copyText(url).then((ok) => ok && flash('link'));
   }
 
   /**
@@ -69,6 +154,20 @@ export function LobbyScreen() {
             </span>
           </div>
 
+          <div className="transport-bar">
+            <span className={`transport-pill ${transportMode}`}>
+              {transportMode === 'p2p'
+                ? 'P2P · Online'
+                : transportMode === 'server'
+                  ? 'Game server'
+                  : 'This device'}
+            </span>
+            <span className="conn-status" role="status">
+              <span className={`conn-dot ${conn.dot}`} aria-hidden="true" />
+              {conn.text}
+            </span>
+          </div>
+
           <div className="code-display">
             <div>
               <div className="code-hint">Room code</div>
@@ -79,10 +178,25 @@ export function LobbyScreen() {
               </div>
             </div>
             <div className="spacer" />
-            <Btn variant="ghost" size="small" onClick={copyCode}>
-              {copied ? 'Copied!' : 'Copy'}
-            </Btn>
+            <div className="invite-actions">
+              <Btn variant="ghost" size="small" onClick={copyCode}>
+                {copied === 'code' ? 'Copied!' : 'Copy code'}
+              </Btn>
+              <Btn variant="ghost" size="small" onClick={copyInviteLink}>
+                {copied === 'link' ? 'Copied!' : 'Copy invite link'}
+              </Btn>
+              <Btn variant="lime" size="small" onClick={() => void shareInvite()}>
+                Share
+              </Btn>
+            </div>
           </div>
+
+          {hostGone && (
+            <div className="error-text" role="alert" style={{ marginBottom: 10 }}>
+              The host closed this P2P room — it is no longer available. Ask them to create a
+              new room and share the fresh code.
+            </div>
+          )}
 
           <div className="lobby-progress" aria-hidden="true">
             <div
@@ -194,17 +308,21 @@ export function LobbyScreen() {
           )}
 
           <div className="row" style={{ gap: 9, flexWrap: 'wrap' }}>
-            <Btn variant={me?.ready ? 'ghost' : 'lime'} onClick={() => { audio.play(me?.ready ? 'toggle-off' : 'ready'); void toggleReady(); }}>
+            <Btn
+              variant={me?.ready ? 'ghost' : 'lime'}
+              disabled={hostGone}
+              onClick={() => { audio.play(me?.ready ? 'toggle-off' : 'ready'); void toggleReady(); }}
+            >
               {me?.ready ? 'Unready' : 'Ready up'}
             </Btn>
-            {isHost && room.players.length < MAX_PLAYERS && (
+            {isHost && room.players.length < MAX_PLAYERS && !hostGone && (
               <Btn variant="ghost" onClick={() => { void addBot(); }}>
                 + Add bot
               </Btn>
             )}
             <div className="spacer" />
             {isHost ? (
-              <Btn variant="lime" onClick={start} disabled={!allReady || busy}>
+              <Btn variant="lime" onClick={start} disabled={!allReady || busy || hostGone}>
                 {busy ? 'Starting…' : 'Start match'}
               </Btn>
             ) : (
@@ -217,8 +335,8 @@ export function LobbyScreen() {
             </Btn>
           </div>
         </Panel>
-        {connection !== 'online' && (
-          <p className="muted" style={{ marginTop: 10 }}>
+        {!hostGone && connection !== 'online' && (
+          <p className="muted" style={{ marginTop: 10 }} role="status">
             Connection lost — trying to reconnect…
           </p>
         )}

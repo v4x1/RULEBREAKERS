@@ -10,6 +10,7 @@ vi.mock('../src/lib/socket', () => ({
   getMode: () => 'server',
   currentHost: () => 'test.local',
   serverUrl: () => undefined,
+  TRANSPORT_EVENT: 'rb:transport',
 }));
 
 import { StoreProvider, useStore } from '../src/lib/store';

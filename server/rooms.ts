@@ -7,6 +7,12 @@ import type {
   RoomLobbyState,
 } from '../shared/types';
 import { GameEngine, MAX_PLAYERS, MIN_PLAYERS, toClientState } from './engine';
+import {
+  isRoomCode,
+  normalizeRoomCode,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+} from '../shared/config';
 import { Rng } from './rng';
 
 export interface RoomPlayer {
@@ -40,24 +46,41 @@ export interface Room {
   lastBreakSeq?: number;
 }
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
 export class RoomManager {
   rooms = new Map<string, Room>();
 
   generateCode(): string {
     for (let attempt = 0; attempt < 500; attempt++) {
       let code = '';
-      for (let i = 0; i < 5; i++) {
-        code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+      for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+        code += ROOM_CODE_ALPHABET[Math.floor(Math.random() * ROOM_CODE_ALPHABET.length)];
       }
       if (!this.rooms.has(code)) return code;
     }
     throw new Error('Could not allocate a room code');
   }
 
-  createRoom(player: Omit<RoomPlayer, 'seat' | 'isHost' | 'ready'>): Room {
-    const code = this.generateCode();
+  /**
+   * Create a room, optionally with a code reserved by the transport.
+   *
+   * P2P must register the host's PeerJS id (`rulebreakers-ABCDE`) before the
+   * room exists, so the code and the peer id cannot be allowed to drift apart.
+   * The transport reserves the peer identity, then passes that same code here.
+   * Server and local play leave it undefined and use generateCode().
+   *
+   * A caller-supplied code never comes from a guest: server/app.ts and
+   * localHost call roomCreate without one, so a client cannot choose its own
+   * room identifier or collide with an existing room.
+   */
+  createRoom(
+    player: Omit<RoomPlayer, 'seat' | 'isHost' | 'ready'>,
+    reservedCode?: string,
+  ): Room {
+    const code = reservedCode ? normalizeRoomCode(reservedCode) : this.generateCode();
+    if (reservedCode && (!isRoomCode(code) || this.rooms.has(code))) {
+      throw new Error('ROOM_CODE_TAKEN');
+    }
+    if (this.rooms.has(code)) throw new Error('ROOM_CODE_TAKEN');
     const host: RoomPlayer = {
       ...player,
       seat: 0,
@@ -122,6 +145,10 @@ export class RoomManager {
     }
     if (!room.players.length) {
       this.rooms.delete(room.code);
+    } else {
+      // A seat that no longer exists must not be reclaimable with a token
+      // that was valid while it did.
+      room.tokenByPlayer.delete(playerId);
     }
   }
 

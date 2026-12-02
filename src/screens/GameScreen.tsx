@@ -100,7 +100,9 @@ function fanStyle(index: number, count: number, held: boolean) {
 }
 
 export function GameScreen() {
-  const { game, act, gesture, leaveRoom, settings, pushToast, fx, lastEvents } = useStore();
+  const { game, act, gesture, leaveRoom, settings, pushToast, fx, lastEvents, transportMode, p2p, connection } =
+    useStore();
+  const hostGone = transportMode === 'p2p' && p2p?.status === 'host-gone';
   const [selected, setSelected] = useState<Card | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [peek, setPeek] = useState<{ name: string; cards: Card[] } | null>(null);
@@ -497,6 +499,17 @@ export function GameScreen() {
   return (
     <div className={`game-screen ${shake ? 'shake' : ''}`} data-color={game.activeColor}>
       <div className="room-floor" />
+
+      {hostGone && (
+        <div className="game-conn-banner bad" role="alert">
+          The host closed this room — it is no longer available. Leave and ask for a fresh code.
+        </div>
+      )}
+      {!hostGone && connection !== 'online' && (
+        <div className="game-conn-banner" role="status">
+          Connection lost — trying to reconnect…
+        </div>
+      )}
 
       {/* ---------------- top bar ---------------- */}
       <div className="game-topbar">

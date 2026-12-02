@@ -33,6 +33,13 @@ export interface Ack {
   error?: string;
   room?: unknown;
   playerId?: string;
+  /**
+   * Secret seat credential. Returned on create/join and required to rejoin.
+   *
+   * Room codes and player ids are visible to everyone in the room, so they
+   * cannot prove that a reconnecting client owns a seat. The token can.
+   */
+  token?: string;
   cards?: unknown;
 }
 
@@ -381,23 +388,39 @@ export class GameHost {
 
   // --------------------------------------------------------------- intents
 
-  roomCreate(clientId: string, payload: { name?: unknown; avatar?: unknown }): Ack {
+  /**
+   * Create a room.
+   *
+   * `reservedCode` is only for a transport that has already reserved the
+   * matching network identity (P2P's `rulebreakers-ABCDE` peer id). It is a
+   * separate argument, not part of the client payload, so a guest can never
+   * choose a room code by adding a field to a socket message.
+   */
+  roomCreate(
+    clientId: string,
+    payload: { name?: unknown; avatar?: unknown },
+    reservedCode?: string,
+  ): Ack {
     try {
       const name = safeName(payload?.name, 'Host');
-      const room = this.manager.createRoom({
-        id: `p_${token()}`,
-        name,
-        avatar: safeAvatar(payload?.avatar),
-        connected: true,
-        isBot: false,
-        socketId: clientId,
-      });
+      const room = this.manager.createRoom(
+        {
+          id: `p_${token()}`,
+          name,
+          avatar: safeAvatar(payload?.avatar),
+          connected: true,
+          isBot: false,
+          socketId: clientId,
+        },
+        reservedCode,
+      );
       const host = room.players[0];
-      room.tokenByPlayer.set(host.id, token());
+      const seatToken = token();
+      room.tokenByPlayer.set(host.id, seatToken);
       this.bindings.set(clientId, { code: room.code, playerId: host.id });
       this.clientByPlayer.set(host.id, clientId);
       this.pushLobby(room);
-      return { ok: true, room: this.manager.lobbyState(room), playerId: host.id };
+      return { ok: true, room: this.manager.lobbyState(room), playerId: host.id, token: seatToken };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
@@ -417,11 +440,17 @@ export class GameHost {
         isBot: false,
         socketId: clientId,
       });
-      room.tokenByPlayer.set(player.id, token());
+      const seatToken = token();
+      room.tokenByPlayer.set(player.id, seatToken);
       this.bindings.set(clientId, { code: room.code, playerId: player.id });
       this.clientByPlayer.set(player.id, clientId);
       this.pushLobby(room);
-      return { ok: true, room: this.manager.lobbyState(room), playerId: player.id };
+      return {
+        ok: true,
+        room: this.manager.lobbyState(room),
+        playerId: player.id,
+        token: seatToken,
+      };
     } catch (e) {
       const msg = (e as Error).message;
       const map: Record<string, string> = {
@@ -433,14 +462,36 @@ export class GameHost {
     }
   }
 
-  roomRejoin(clientId: string, payload: { code?: unknown; playerId?: unknown }): Ack {
+  roomRejoin(
+    clientId: string,
+    payload: { code?: unknown; playerId?: unknown; token?: unknown },
+  ): Ack {
     const code = String(payload?.code ?? '').toUpperCase().trim();
     const room = this.manager.get(code);
     if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
     const playerId = String(payload?.playerId ?? '');
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return { ok: false, error: 'NOT_IN_ROOM' };
+    /*
+     * Prove seat ownership.
+     *
+     * The room code is public and player ids are broadcast in every lobby
+     * snapshot, so accepting `{code, playerId}` alone let anyone who had seen
+     * the lobby take over a disconnected player's seat. The token is a secret
+     * returned only to the client that created/joined that seat.
+     *
+     * A missing or wrong token is reported as NOT_IN_ROOM — the same answer as
+     * an unknown player — so this does not become an oracle for seat ids.
+     */
+    const expected = room.tokenByPlayer.get(playerId);
+    const supplied = typeof payload?.token === 'string' ? payload.token : '';
+    if (!expected || !supplied || supplied !== expected) {
+      return { ok: false, error: 'NOT_IN_ROOM' };
+    }
     player.connected = true;
+    player.isBot = false;
+    const enginePlayer = room.engine?.state.players.find((p) => p.id === playerId);
+    if (enginePlayer) enginePlayer.isBot = false;
     player.socketId = clientId;
     this.bindings.set(clientId, { code: room.code, playerId });
     this.clientByPlayer.set(player.id, clientId);
@@ -449,7 +500,12 @@ export class GameHost {
     }
     this.pushLobby(room);
     this.pushState(room);
-    return { ok: true, room: this.manager.lobbyState(room), playerId };
+    return {
+      ok: true,
+      room: this.manager.lobbyState(room),
+      playerId,
+      token: expected,
+    };
   }
 
   lobbyReady(clientId: string, ready: boolean): Ack {
