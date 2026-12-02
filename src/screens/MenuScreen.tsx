@@ -56,8 +56,6 @@ export function PlayScreen() {
       <Confetti count={12} />
       <div className="screen-inner">
         <Logo small onClick={() => setScreen('menu')} />
-        <h2 className="play-heading">Choose your chaos</h2>
-
         <div className="play-menu-cards">
           <button
             className="menu-choice highlight"

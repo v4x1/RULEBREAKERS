@@ -229,7 +229,7 @@ export function GameScreen() {
     if (!game?.topCard) return;
     if (lastTopUid.current && lastTopUid.current !== game.topCard.uid) {
       setIncoming({ card: game.topCard, id: Date.now() });
-      const t = window.setTimeout(() => setIncoming(null), 700);
+      const t = window.setTimeout(() => setIncoming(null), 1000);
       return () => window.clearTimeout(t);
     }
     lastTopUid.current = game.topCard.uid;
@@ -652,9 +652,14 @@ export function GameScreen() {
                       {topCard && (
                         <motion.div
                           key={topCard.uid}
-                          initial={{ x: -140, y: 120, rotate: -24, scale: 0.8, opacity: 0 }}
-                          animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
-                          transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+                          initial={{ y: -12, rotate: (topCard.uid.length % 2 ? 1 : -1) * 7, scale: 1.14, opacity: 0 }}
+                          animate={{ y: 0, rotate: 0, scale: 1, opacity: 1 }}
+                          // lands just as the travelling card arrives, then settles with a short press
+                          transition={{
+                            delay: settings.animations && lastTopUid.current ? 0.26 : 0,
+                            opacity: { duration: 0.08 },
+                            default: { type: 'spring', stiffness: 460, damping: 30, mass: 0.8 },
+                          }}
                           style={{ position: 'absolute' }}
                         >
                           <CardView card={topCard} size="large" showText />
@@ -662,16 +667,7 @@ export function GameScreen() {
                       )}
                     </AnimatePresence>
                     {incoming && settings.animations && (
-                      <motion.div
-                        key={incoming.id}
-                        className="fly-ghost"
-                        initial={{ y: 210, scale: 0.85, rotate: -14, opacity: 0.85 }}
-                        animate={{ y: 0, scale: 1, rotate: 0, opacity: 0 }}
-                        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                        style={{ position: 'absolute', pointerEvents: 'none' }}
-                      >
-                        <CardBack size="large" />
-                      </motion.div>
+                      <span key={incoming.id} className="land-ring" aria-hidden="true" />
                     )}
                   </div>
                   <span className="pile-label">

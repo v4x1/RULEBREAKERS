@@ -18,6 +18,7 @@ Where the sounds come from
 
 Needs: numpy, scipy, pyfluidsynth, fluidsynth + fluid-soundfont-gm, ffmpeg.
 """
+import sys
 import os
 import subprocess
 import tempfile
@@ -419,25 +420,53 @@ MELODY = [  # 8 eighth-note slots per bar
 
 
 def music():
+    """The same tune, scored for a film: strings that swell, low brass and
+    cello under it, timpani on the phrase starts, a bigger hall."""
     bars = len(CHORDS)
     length = bars * BAR
     tail = 3 * BAR
-    s = Studio({0: 12, 1: 45, 2: 32, 3: 89, 4: 10, 5: 11}, drums=True)
+    s = Studio({0: 12, 1: 45, 2: 32, 3: 89, 4: 10, 5: 11,
+                6: 48, 7: 42, 8: 43, 10: 60, 11: 47}, drums=True)
     s.fs.cc(0, 7, 100)
+    for ch, vol in ((6, 96), (7, 92), (8, 88), (10, 84), (11, 100)):
+        s.fs.cc(ch, 7, vol)
     for b, (name, root, q) in enumerate(CHORDS):
         t0 = b * BAR
         notes = [root + i for i in TRIAD[q]]
+        phrase = b % 4  # position inside a four-bar phrase
         # warm pad: the whole chord, an octave up, very soft
         for k in notes:
-            s.note(t0, BAR * 1.04, 3, k + 24, 44)
-        # bass on one and three, with a pickup into the next bar
-        s.note(t0, BEAT * 1.6, 2, root, 82)
-        s.note(t0 + 2 * BEAT, BEAT * 1.5, 2, root + 7, 70)
-        s.note(t0 + 3.5 * BEAT, BEAT * 0.45, 2, root + 12 if b % 2 else root + 7, 55)
-        # pizzicato strings: a broken chord in eighths, light on the off-beats
+            s.note(t0, BAR * 1.04, 3, k + 24, 36)
+        # --- the score ---
+        # string ensemble: sustained chord, swelling over each four-bar phrase
+        for k in notes:
+            s.note(t0, BAR * 1.05, 6, k + 12, 70)
+        for step in range(4):
+            level = 58 + int(52 * ((phrase * 4 + step) / 15.0) ** 1.2)
+            s.cc(t0 + step * BEAT, 6, 11, min(level, 118))
+            s.cc(t0 + step * BEAT, 10, 11, min(level - 8, 112))
+        # cellos on the root and fifth, a contrabass an octave under
+        s.note(t0, BAR * 1.02, 7, root + 12, 78)
+        s.note(t0, BAR * 1.02, 7, root + 19, 62)
+        s.note(t0, BAR * 1.02, 8, root - 12 if root - 12 >= 28 else root, 74)
+        # horns hold the chord's top tone from the second half on
+        if b >= 8:
+            s.note(t0, BAR * 1.0, 10, notes[2] + 12, 62)
+            s.note(t0, BAR * 1.0, 10, notes[0] + 24, 54)
+        # timpani on every phrase start, and a roll into the middle and the end
+        if phrase == 0:
+            s.note(t0, 1.2, 11, 33 if root < 46 else 38, 78 if b else 90)
+        if b in (7, 15):
+            for i in range(10):
+                s.note(t0 + 3 * BEAT + i * BEAT / 10, 0.2, 11, 33, 34 + i * 5)
+        # the plucked bass keeps time, lighter than before
+        s.note(t0, BEAT * 1.6, 2, root, 70)
+        s.note(t0 + 2 * BEAT, BEAT * 1.5, 2, root + 7, 56)
+        s.note(t0 + 3.5 * BEAT, BEAT * 0.45, 2, root + 12 if b % 2 else root + 7, 44)
+        # pizzicato strings: a broken chord in eighths, kept quiet
         pat = [0, 2, 1, 2, 0, 2, 1, 2] if len(notes) == 3 else [0, 3, 1, 2, 0, 3, 1, 2]
         for i, p in enumerate(pat):
-            vel = 58 if i % 2 == 0 else 40
+            vel = 44 if i % 2 == 0 else 30
             s.note(t0 + i * BEAT / 2, BEAT * 0.4, 1, notes[p] + 24, vel)
         # melody: marimba in the first half, vibraphone doubling it in the second
         for i, k in enumerate(MELODY[b]):
@@ -450,14 +479,13 @@ def music():
         # a music-box glint on the first beat of every fourth bar
         if b % 4 == 0:
             s.note(t0 + BEAT * 0.5, 1.4, 4, notes[2] + 48, 62)
-        # soft drums: kick on one and three, rim on two and four, brushed hats
-        s.note(t0, .1, 9, 36, 54)
-        s.note(t0 + 2 * BEAT, .1, 9, 36, 46)
-        s.note(t0 + BEAT, .1, 9, 37, 40)
-        s.note(t0 + 3 * BEAT, .1, 9, 37, 40)
-        for i in range(8):
-            s.note(t0 + i * BEAT / 2, .05, 9, 42, 26 + (10 if i % 2 else 0))
-    audio = s.render(length + tail, reverb_level=0.34, room=0.7)
+        # a soft heartbeat instead of a drum kit
+        s.note(t0, .1, 9, 36, 48)
+        s.note(t0 + 2 * BEAT, .1, 9, 36, 38)
+        if b >= 8:
+            for i in range(4):
+                s.note(t0 + i * BEAT, .05, 9, 42, 18)
+    audio = s.render(length + tail, reverb_level=0.52, room=0.88)
     main = audio[: int(length * SR)].copy()
     ring = audio[int(length * SR):]
     main[: len(ring)] += ring  # the last notes decay over the first bar: no seam
@@ -473,6 +501,10 @@ def loudness_match(x, target_db):
 
 
 def main():
+    if '--music' in sys.argv:  # just the score, leave the effects as they are
+        m, length = music()
+        print(f'music {length:.1f}s ->', encode('music-menu', m, bitrate='128k') // 1024, 'KB')
+        return
     out = {}
     card_sounds(out)
     ui_sounds(out)
