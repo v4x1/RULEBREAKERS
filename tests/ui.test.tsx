@@ -109,9 +109,13 @@ describe('UI smoke tests', () => {
         <HowToScreen />
       </StoreProvider>,
     );
-    expect(screen.getAllByText('1. Basics').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('9. Dark Curse & Black cards').length).toBeGreaterThan(0);
-    expect(screen.getByText('10. Effect Breakdown')).toBeTruthy();
+    expect(screen.getAllByText('The basics').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Dark Curse').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Breakdown').length).toBeGreaterThan(0);
+    // every curse and reward in the printed deck is listed, with its rule and its card
+    expect(screen.getByText('Color Prison')).toBeTruthy();
+    expect(screen.getByText('Lucky Exit')).toBeTruthy();
+    expect(document.querySelectorAll('#howto-curses .ht-thumb img').length).toBeGreaterThanOrEqual(8);
     cleanup();
   });
 

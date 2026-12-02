@@ -293,3 +293,61 @@ body .screen-inner {
     flex-wrap: wrap;
   }
 }
+
+/* ---------------------------------------- panel top edge
+   The header sits inside a 3px frame, so its corners are the frame's radius
+   minus the frame, and it is lit on the inside by the same hairline. */
+body div.panel:nth-of-type(n),
+body div.panel {
+  border-radius: 20px;
+}
+body div.panel > .panel-top {
+  border-radius: 17px 17px 0 0;
+  margin: -22px -22px 18px;
+  border-bottom-width: 3px;
+}
+/* menu and room buttons: icons drawn straight on the button, no discs */
+body .menu-action-icon {
+  width: 46px;
+  height: 46px;
+}
+body .menu-action-play .menu-action-icon {
+  width: 60px;
+  height: 60px;
+}
+body .menu-choice .mc-icon {
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body .menu-action-icon svg,
+body .menu-choice .mc-icon svg {
+  filter: drop-shadow(0 2px 0 rgba(21, 16, 47, 0.28));
+}
+body .menu-action-icon,
+body .menu-action-play .menu-action-icon {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+body .menu-action-icon {
+  width: 52px;
+  height: 52px;
+}
+body .menu-action-play .menu-action-icon {
+  width: 72px;
+  height: 72px;
+}
+body .menu-choice .mc-icon,
+body .menu-choice.highlight .mc-icon {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
