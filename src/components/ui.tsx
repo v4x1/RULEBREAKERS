@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 // Imported through the bundler so the URL respects the deploy base path.
 import logoUrl from '../assets/logo.png';
+import { audio } from '../lib/audio';
 
 export function Btn({
   children,
@@ -8,8 +9,12 @@ export function Btn({
   size,
   wide,
   className = '',
+  silent,
+  onClick,
   ...rest
 }: {
+  /** The action makes its own sound, so the button does not. */
+  silent?: boolean;
   children: ReactNode;
   variant?: 'lime' | 'pink' | 'ghost';
   size?: 'small' | 'tiny' | 'mega';
@@ -19,6 +24,10 @@ export function Btn({
   return (
     <button
       className={`btn ${variant ?? ''} ${size ?? ''} ${wide ? 'wide' : ''} ${className}`}
+      onClick={(e) => {
+        if (!silent) audio.play(variant === 'ghost' ? 'back' : 'click');
+        onClick?.(e);
+      }}
       {...rest}
     >
       {children}
@@ -60,6 +69,10 @@ export function Modal({
     ref.current?.focus();
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  useEffect(() => {
+    audio.play('open');
+    return () => audio.play('close');
+  }, []);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
@@ -111,7 +124,10 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-label={label}
-      onClick={() => onChange(!on)}
+      onClick={() => {
+        audio.play(on ? 'toggle-off' : 'toggle-on');
+        onChange(!on);
+      }}
     />
   );
 }
@@ -131,7 +147,10 @@ export function Segmented({
         <button
           key={o.value}
           className={value === o.value ? 'active' : ''}
-          onClick={() => onChange(o.value)}
+          onClick={() => {
+            if (value !== o.value) audio.play('select');
+            onChange(o.value);
+          }}
         >
           {o.label}
         </button>

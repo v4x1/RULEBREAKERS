@@ -1,0 +1,381 @@
+/* ==================================================================
+   Held-up cards: a card shown as large as the screen allows, with its
+   choices underneath. No box around it, and no second copy of its words.
+   Also the picture-based Effect Zone. Loaded last, so it wins over the
+   older panel styles above.
+   ================================================================== */
+
+.card-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 12px 16px;
+  background: radial-gradient(ellipse at 50% 40%, rgba(24, 16, 52, 0.78), rgba(6, 4, 14, 0.93) 75%);
+  cursor: pointer;
+  overflow: auto;
+}
+.card-viewer-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 100%;
+  cursor: default;
+  outline: none;
+}
+/* The card sizes itself to the room: as tall as fits above the buttons. */
+.card-viewer .card.huge {
+  --w: min(calc((100dvh - 190px) * 2 / 3), calc(100vw - 40px), 430px);
+  --h: calc(var(--w) * 1.5);
+  border: 0;
+  border-radius: calc(var(--w) * 0.058);
+  background: transparent;
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.6), 0 4px 10px rgba(0, 0, 0, 0.4);
+  transform: none;
+}
+.card-viewer .card.huge::before,
+.card-viewer .card.huge::after {
+  display: none;
+}
+.card-viewer-card {
+  line-height: 0;
+}
+.card-viewer-card.is-curse .card.huge {
+  box-shadow: 0 0 40px rgba(177, 68, 255, 0.4), 0 22px 46px rgba(0, 0, 0, 0.6);
+}
+.card-viewer-card.is-reward .card.huge {
+  box-shadow: 0 0 40px rgba(120, 232, 120, 0.32), 0 22px 46px rgba(0, 0, 0, 0.6);
+}
+.card-viewer-card.is-chaos .card.huge {
+  box-shadow: 0 0 40px rgba(255, 150, 60, 0.36), 0 22px 46px rgba(0, 0, 0, 0.6);
+}
+.card-viewer-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 460px);
+}
+.viewer-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.card-viewer .break-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.card-viewer .break-actions .btn {
+  min-width: 150px;
+}
+.card-viewer .break-hint {
+  margin: 0;
+  max-width: 340px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #ffd9a8;
+}
+
+/* Landscape phones: card on the left, choices on the right, so neither is squeezed. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .card-viewer-stage {
+    flex-direction: row;
+    gap: 28px;
+  }
+  .card-viewer .card.huge {
+    --w: min(calc((100dvh - 28px) * 2 / 3), 300px);
+  }
+  .card-viewer-side {
+    width: 280px;
+  }
+}
+
+/* ------------------------------------------------ who / what to choose */
+.target-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+.target-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.target-label {
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: #f6ecd2;
+}
+.target-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.card-viewer .target-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 16px 4px 4px;
+  border: 2px solid #f3dca0;
+  border-radius: 999px;
+  background: #241848;
+  color: #fff6dc;
+  font-family: var(--display);
+  font-size: 17px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.card-viewer .target-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: #34246a;
+}
+.card-viewer .target-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.card-viewer .target-btn.self {
+  border-style: dashed;
+}
+.target-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-viewer .target-face {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #f3dca0;
+}
+.color-choices {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+.color-choice {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #f3dca0;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
+}
+.color-choice.on {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px #14102e, 0 0 0 6px #fff6dc;
+}
+
+/* ------------------------------------------------------- Effect Zone */
+.area-B {
+  --tile-w: 66px;
+  border: 2px solid rgba(243, 220, 160, 0.35);
+  border-radius: 16px;
+  background: rgba(18, 12, 40, 0.62);
+  padding: 8px 10px 12px;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+.effect-zone-title {
+  font-family: var(--display);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: #f6ecd2;
+}
+.effect-zone-title .effect-count {
+  min-width: 22px;
+  text-align: center;
+  background: #f3dca0;
+  border: 0;
+  color: #1a1238;
+  padding: 0 7px;
+  font-size: 13px;
+}
+.effect-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 12px;
+  padding: 6px 6px 14px 2px;
+  max-height: none;
+  overflow-y: auto;
+  align-content: flex-start;
+}
+.effect-list .effect-chip {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: var(--tile-w);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.effect-list .effect-chip:hover,
+.effect-list .effect-chip:focus-visible {
+  transform: translateY(-3px);
+}
+.effect-art {
+  display: block;
+  border-radius: 8px;
+  overflow: hidden;
+  line-height: 0;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 5px 10px rgba(0, 0, 0, 0.45);
+}
+.effect-chip.curse .effect-art {
+  box-shadow: 0 0 0 2px #b160ff, 0 0 14px rgba(177, 96, 255, 0.5);
+}
+.effect-chip.reward .effect-art {
+  box-shadow: 0 0 0 2px #7fe07f, 0 0 14px rgba(127, 224, 127, 0.4);
+}
+.effect-chip.on-you .effect-art {
+  animation: you-pulse 2.6s ease-in-out infinite;
+}
+@keyframes you-pulse {
+  50% {
+    box-shadow: 0 0 0 2px #ffd54a, 0 0 18px rgba(255, 213, 74, 0.7);
+  }
+}
+.effect-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+/* who it is acting on: their faces, hung off the bottom of the card */
+.effect-faces {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  display: flex;
+  transform: translateX(-50%);
+}
+.effect-face {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 -3px;
+  overflow: hidden;
+  border: 2px solid #14102e;
+  border-radius: 50%;
+  background: #14102e;
+}
+.effect-face.you {
+  border-color: #ffd54a;
+}
+.effect-swatch {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid #fff6dc;
+  border-radius: 50%;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+.effect-swatch.red { background: #ef4a5a; }
+.effect-swatch.blue { background: #3a8dff; }
+.effect-swatch.green { background: #36c46a; }
+.effect-swatch.yellow { background: #ffcb2f; }
+.effect-coins {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  gap: 2px;
+  padding: 2px 3px;
+  border-radius: 999px;
+  background: #14102e;
+}
+.effect-coins i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #f3dca0;
+}
+.effect-coins i.full {
+  background: #ffd54a;
+  border-color: #ffd54a;
+}
+.effect-empty {
+  display: flex;
+  gap: 12px;
+  padding: 6px 4px 4px;
+  opacity: 0.5;
+}
+.effect-empty i {
+  display: block;
+  width: var(--tile-w);
+  aspect-ratio: 2 / 3;
+  border: 2px dashed rgba(243, 220, 160, 0.6);
+  border-radius: 8px;
+}
+.effect-who {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.effect-who li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 4px;
+  border: 2px solid #f3dca0;
+  border-radius: 999px;
+  background: #241848;
+  color: #fff6dc;
+  font-family: var(--display);
+  font-size: 16px;
+}
+
+/* phones: effects become a single scrolling strip */
+@media (max-width: 640px), (max-height: 480px) {
+  .area-B {
+    --tile-w: 40px;
+    padding: 4px 8px 10px;
+  }
+  .effect-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 8px 12px 4px;
+    gap: 12px;
+  }
+  .effect-zone-title {
+    font-size: 12px;
+  }
+  .effect-face {
+    width: 18px;
+    height: 18px;
+  }
+  .effect-faces {
+    bottom: -9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .effect-chip.on-you .effect-art {
+    animation: none;
+  }
+}

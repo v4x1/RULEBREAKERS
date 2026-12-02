@@ -37,7 +37,7 @@ export function IdentityScreen() {
     if (result.error) setError(result.error);
     else if (result.data) {
       setAvatar({ kind: 'upload', data: result.data });
-      audio.play('reward');
+      audio.play('select');
     }
   }
 

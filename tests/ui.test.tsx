@@ -121,8 +121,11 @@ describe('UI smoke tests', () => {
         <SettingsScreen />
       </StoreProvider>,
     );
-    // Music was removed entirely: settings only offer sound effects and motion.
-    expect(screen.queryByRole('switch', { name: 'Music' })).toBeNull();
+    const music = screen.getByRole('switch', { name: 'Music' });
+    expect(music.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(music);
+    expect(music.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('slider', { name: 'Music volume' })).toBeTruthy();
     const sfx = screen.getByRole('switch', { name: 'Sound effects' });
     expect(sfx.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(sfx);

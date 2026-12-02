@@ -12,6 +12,8 @@ import { StealPicker } from '../components/StealPicker';
 import { Glyph } from '../components/Glyph';
 import { AvatarView } from '../components/Avatar';
 import { Btn, Modal } from '../components/ui';
+import { CardViewer } from '../components/CardViewer';
+import { EffectZone } from '../components/EffectZone';
 import { ResultScreen } from './ResultScreen';
 
 const COLOR_HEX: Record<string, string> = {
@@ -227,7 +229,6 @@ export function GameScreen() {
     if (!game?.topCard) return;
     if (lastTopUid.current && lastTopUid.current !== game.topCard.uid) {
       setIncoming({ card: game.topCard, id: Date.now() });
-      audio.play(getCardDef(game.topCard.defId).category === 'action' ? 'card' : 'card');
       const t = window.setTimeout(() => setIncoming(null), 700);
       return () => window.clearTimeout(t);
     }
@@ -320,28 +321,6 @@ export function GameScreen() {
   const canPlay = game?.canPlay ?? {};
   const isMyTurn = !!game?.isYourTurn;
 
-  /** Side cards already played this match, shown as a stack in the pillar. */
-  const effectPiles = useMemo(() => {
-    const seen = new Map<string, { uid: string; name: string; icon: string; kind: 'curse' | 'reward' | 'chaos' }>();
-    if (!game) return [];
-    for (const rule of game.rules) {
-      const def = RULE_DEFS[rule.ruleId];
-      if (seen.has(def.name)) continue;
-      seen.set(def.name, {
-        uid: rule.uid,
-        name: def.name,
-        icon: def.icon,
-        kind: def.kind,
-      });
-    }
-    for (const ev of game.log) {
-      const c = (ev as { chaos?: { name: string; icon?: string } }).chaos;
-      if (!c || seen.has(c.name)) continue;
-      seen.set(c.name, { uid: c.name, name: c.name, icon: c.icon ?? 'chaos', kind: 'chaos' });
-    }
-    return [...seen.values()].slice(-4);
-  }, [game]);
-
   /**
    * Send a break card to the middle of the screen, not straight to the table.
    *
@@ -352,7 +331,6 @@ export function GameScreen() {
    */
   const openBreak = useCallback(
     (card: Card) => {
-      audio.play('card');
       setBreakCard(card);
       // Held up to be read: the rest of the table sees this card lift out of
       // the fan and stay up while it is being decided on.
@@ -447,15 +425,6 @@ export function GameScreen() {
         return;
       }
       setSelected(null);
-      audio.play(
-        def.category === 'rule'
-          ? 'curse'
-          : def.category === 'chaos'
-            ? 'chaos'
-            : def.action === 'swap' || def.action === 'steal'
-              ? 'swap'
-              : 'card',
-      );
       const res = await act({ type: 'play', cardUid: card.uid });
       if (!res.ok && res.error) {
         setShake(true);
@@ -471,8 +440,6 @@ export function GameScreen() {
     setSelected(null);
     setBreakCard(null);
     holdCard(null);
-    const def = getCardDef(card.defId);
-    audio.play(def.category === 'rule' ? 'curse' : 'chaos');
     const res = await act({ type: 'play', cardUid: card.uid, targetId, color });
     if (!res.ok && res.error) pushToast({ title: 'CANNOT PLAY', text: res.error, style: 'bad' });
   }
@@ -666,7 +633,6 @@ export function GameScreen() {
                     }`}
                     onClick={async () => {
                       if (!isMyTurn || myPending || game.turnState.drew) return;
-                      audio.play('draw');
                       const res = await act({ type: 'draw' });
                       if (!res.ok && res.error) pushToast({ title: 'DRAW', text: res.error, style: 'bad' });
                     }}
@@ -724,77 +690,8 @@ export function GameScreen() {
             </div>
           </div>
 
-          {/* the side pillar: effects and chaos live here, separate from the main game */}
-          <div className="area-B">
-            <div className="effect-zone-title">
-              <span>Effect Zone</span>
-              <span className="effect-count">{game.rules.length}</span>
-            </div>
-            {effectPiles.length > 0 && (
-              <div className="effect-piles">
-                {effectPiles.map((pile) => (
-                  <div key={pile.uid} className={`effect-pile ${pile.kind}`} title={pile.name}>
-                    <span className="effect-pile-glyph">
-                      <Glyph name={pile.icon} />
-                    </span>
-                    <span className="effect-pile-name">{pile.name}</span>
-                    <span className="effect-pile-kind">{pile.kind.toUpperCase()}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="effect-list">
-              {game.rules.length === 0 && effectPiles.length === 0 && (
-                <div className="effect-empty">
-                  Nothing active.
-                  <br />
-                  Side cards land here.
-                </div>
-              )}
-              {game.rules.map((rule) => {
-                const def = RULE_DEFS[rule.ruleId];
-                // Goblin's Touch can be moved onto one player by Curse Reversal.
-                const everyone =
-                  def.scope === 'global' &&
-                  (rule.ruleId !== 'goblins-touch' || rule.targetIds.length > 1);
-                const targets =
-                  everyone
-                    ? 'everyone'
-                    : rule.targetIds
-                        .map((id) => game.players.find((p) => p.id === id)?.name ?? '?')
-                        .join(', ');
-                return (
-                  <div
-                    key={rule.uid}
-                    className={`effect-chip ${def.negative ? 'curse' : 'reward'}`}
-                    title={`${def.name} — ${def.text}\nAffected: ${targets}\nCreated by ${rule.creatorName}`}
-                  >
-                    <span style={{ width: 15, height: 15, display: 'block' }}>
-                      <Glyph name={def.icon} />
-                    </span>
-                    <span>{def.name}</span>
-                    <span className="chip-targets">
-                      {everyone ? 'ALL' : targets}
-                    </span>
-                    {rule.data.color && (
-                      <span
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: '50%',
-                          background: COLOR_HEX[rule.data.color],
-                          border: '1.5px solid rgba(0,0,0,0.5)',
-                        }}
-                      />
-                    )}
-                    {rule.ruleId === 'compound-tax' && (
-                      <span style={{ fontWeight: 700 }}>{rule.data.coins ?? 0}/3</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {/* the side pillar: active effects, shown as their own cards */}
+          <EffectZone rules={game.rules} players={game.players} youId={game.youId} />
         </div>
       </div>
 
@@ -915,7 +812,6 @@ export function GameScreen() {
                         return;
                       }
                       if (playable) {
-                        audio.play('click');
                         void handlePlay(card);
                       } else {
                         audio.play('error');
@@ -955,7 +851,6 @@ export function GameScreen() {
             <Btn
               variant="lime"
               onClick={() => {
-                audio.play('draw');
                 void act({ type: 'respond-draw2' });
               }}
             >
@@ -973,7 +868,6 @@ export function GameScreen() {
                   key={c.uid}
                   variant="ghost"
                   onClick={() => {
-                    audio.play('card');
                     void act({ type: 'respond-draw2', stackCardUid: c.uid });
                   }}
                 >
@@ -1088,7 +982,7 @@ export function GameScreen() {
           count={myPending.count}
           reason={myPending.reason}
           onPick={(index) => {
-            audio.play('swap');
+            audio.play('select');
             void act({ type: 'choose-hand-card', index });
           }}
         />
@@ -1281,50 +1175,20 @@ function BreakConfirm({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const def = getCardDef(card.defId);
-  const ruleDef = def.ruleId ? RULE_DEFS[def.ruleId] : null;
-  const kind = ruleDef
-    ? ruleDef.kind === 'reward'
-      ? 'REWARD'
-      : 'CURSE'
-    : 'CHAOS';
-
   return (
-    <motion.div
-      className="break-confirm-layer"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16 }}
-      onClick={onCancel}
-    >
-      <motion.div
-        className="break-confirm"
-        initial={{ y: 60, scale: 0.86, rotate: -4 }}
-        animate={{ y: 0, scale: 1, rotate: 0 }}
-        exit={{ y: 40, scale: 0.9, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={`break-card-wrap ${def.category === 'chaos' ? 'is-chaos' : ''}`}>
-          <CardView card={card} size="huge" showText />
+    <CardViewer card={card} onClose={onCancel} className="break-view">
+      <div className="viewer-actions">
+        <div className="break-actions">
+          <Btn variant="ghost" onClick={onCancel}>
+            Put it back
+          </Btn>
+          <Btn variant="lime" disabled={!playable} onClick={onConfirm}>
+            {playable ? 'Play it' : 'Not playable'}
+          </Btn>
         </div>
-        <div className="break-confirm-body">
-          <span className={`break-kind ${kind.toLowerCase()}`}>{kind}</span>
-          <h2 className="break-name">{ruleDef?.name ?? def.name}</h2>
-          <p className="break-text">{ruleDef?.text ?? def.text}</p>
-          <div className="break-actions">
-            <Btn variant="ghost" onClick={onCancel}>
-              Put it back
-            </Btn>
-            <Btn variant="lime" disabled={!playable} onClick={onConfirm}>
-              {playable ? 'Play it' : 'Not playable'}
-            </Btn>
-          </div>
-          {!playable && <p className="break-hint">{reason}</p>}
-        </div>
-      </motion.div>
-    </motion.div>
+        {!playable && <p className="break-hint">{reason}</p>}
+      </div>
+    </CardViewer>
   );
 }
 
@@ -1351,97 +1215,80 @@ function TargetModal({
   const needsColor = ruleDef ? ruleDef.needs.includes('color') : false;
 
   return (
-    <Modal onClose={onClose}>
-      <div className="panel-top">
-        <h2 className="panel-title">{ruleDef?.name ?? def.name}</h2>
-        <Btn variant="ghost" size="tiny" onClick={onClose}>
-          ✕
-        </Btn>
-      </div>
-      <div className="row center" style={{ marginBottom: 14, gap: 14 }}>
-        <CardView card={card} size="large" showText />
-        <p className="target-text">
-          {ruleDef?.text ?? def.text}
-        </p>
-      </div>
-      {needsColor && (
-        <div style={{ marginBottom: 14 }}>
-          <div className="field">
-            <span className="field-label">
+    <CardViewer card={card} onClose={onClose} className="target-view">
+      <div className="target-panel">
+        {needsColor && (
+          <div className="target-group">
+            <span className="target-label">
               {ruleDef?.needs === 'target+color' ? 'Colour to lock' : 'Choose a colour'}
             </span>
-          </div>
-          <div className="row center" style={{ gap: 10 }}>
-            {STANDARD_COLORS.map((c) => (
-              <button
-                key={c}
-                onClick={() => {
-                  setChosenColor(c);
-                  audio.play('click');
-                }}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: '50%',
-                  background: COLOR_HEX[c],
-                  border: '4px solid var(--ink)',
-                  boxShadow:
-                    chosenColor === c ? '0 0 0 4px #fff, 0 0 0 8px var(--ink)' : '0 5px 0 var(--ink)',
-                  cursor: 'pointer',
-                }}
-                title={c}
-              />
-            ))}
-          </div>
-          {!needsTarget && (
-            <div className="row center" style={{ marginTop: 16 }}>
-              <Btn
-                variant="lime"
-                disabled={!chosenColor}
-                onClick={() => {
-                  if (chosenColor) onConfirm(undefined, chosenColor);
-                }}
-              >
-                Activate
-              </Btn>
+            <div className="color-choices">
+              {STANDARD_COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={`color-choice ${chosenColor === c ? 'on' : ''}`}
+                  aria-pressed={chosenColor === c}
+                  onClick={() => {
+                    setChosenColor(c);
+                    audio.play('click');
+                  }}
+                  style={{ background: COLOR_HEX[c] }}
+                  title={c}
+                />
+              ))}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      {needsTarget && (
-        <div>
-          <div className="field">
-            <span className="field-label">
+        {needsTarget && (
+          <div className="target-group">
+            <span className="target-label">
               {candidates.some((p) => p.id === youId) ? 'Choose who to curse' : 'Choose a target'}
             </span>
+            <div className="target-list">
+              {candidates.map((p) => {
+                const isYou = p.id === youId;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => {
+                      onConfirm(p.id, chosenColor ?? undefined);
+                    }}
+                    disabled={needsColor && !chosenColor}
+                    title={isYou ? 'Curse yourself' : `Curse ${p.name}`}
+                    // yourself is outlined differently so it is never picked by accident
+                    className={`target-btn ${isYou ? 'self' : ''}`}
+                  >
+                    <span className="target-face">
+                      <AvatarView avatar={p.avatar} size={34} name={p.name} />
+                    </span>
+                    <span className="target-name">{isYou ? `${p.name} (you)` : p.name}</span>
+                  </button>
+                );
+              })}
+              {candidates.length === 0 && <p className="muted">No valid targets.</p>}
+            </div>
           </div>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {candidates.map((p) => {
-              const isYou = p.id === youId;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    onConfirm(p.id, chosenColor ?? undefined);
-                  }}
-                  disabled={needsColor && !chosenColor}
-                  title={isYou ? 'Curse yourself' : `Curse ${p.name}`}
-                  // yourself is outlined differently so it is never picked by accident
-                  className={`target-btn ${isYou ? 'self' : ''}`}
-                >
-                  <span className="target-face">
-                    <AvatarView avatar={p.avatar} size={28} name={p.name} />
-                  </span>
-                  {isYou ? `${p.name} (you)` : p.name}
-                </button>
-              );
-            })}
-            {candidates.length === 0 && <p className="muted">No valid targets.</p>}
-          </div>
+        )}
+
+        <div className="break-actions">
+          <Btn variant="ghost" onClick={onClose}>
+            Put it back
+          </Btn>
+          {needsColor && !needsTarget && (
+            <Btn
+              variant="lime"
+              disabled={!chosenColor}
+              onClick={() => {
+                if (chosenColor) onConfirm(undefined, chosenColor);
+              }}
+            >
+              Activate
+            </Btn>
+          )}
         </div>
-      )}
-    </Modal>
+      </div>
+    </CardViewer>
   );
 }
 

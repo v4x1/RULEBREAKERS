@@ -206,7 +206,7 @@ describe('game table layout', () => {
     }
   });
 
-  it('shows played breaks as a stack in the effect zone', () => {
+  it('shows each active effect as its own card picture in the effect zone', () => {
     const game = mockGame({
       rules: [
         {
@@ -220,7 +220,7 @@ describe('game table layout', () => {
       ] as never,
     });
     const { container } = renderGame(game);
-    expect(container.querySelectorAll('.area-B .effect-pile').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.area-B .effect-art').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('.area-B .effect-chip').length).toBe(1);
   });
 });

@@ -81,5 +81,18 @@ export function artFor(defId: string): Art | undefined {
   return undefined;
 }
 
+/**
+ * The cards that carry a rule (curses, rewards, chaos) at twice the size, for
+ * holding up full screen. Only fetched when one is actually opened.
+ */
+const largeUrl = (name: string) =>
+  new URL(`../assets/card-art-large/${name}.webp`, import.meta.url).href;
+
+export function largeArtFor(defId: string): Art | undefined {
+  const [family, id] = defId.split(':');
+  const prefix = family === 'r' ? 'rule' : family === 'c' ? 'chaos' : null;
+  return prefix && artFor(defId) ? largeUrl(`${prefix}-${id}`) : artFor(defId);
+}
+
 /** The printed back: one image, same as every face. */
 export const CARD_BACK_ART = url('back');
