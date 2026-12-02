@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { Card as CardT } from '../../shared/types';
 import { RULE_DEFS, getCardDef, tryGetCardDef } from '../../shared/catalogue';
-import { CARD_BACK_ART, artFor } from './cardArt';
+import { CARD_BACK_ART, artFor, largeArtFor } from './cardArt';
 
 export type CardSize = 'tiny' | 'small' | 'normal' | 'large' | 'huge' | 'fan';
 
@@ -14,6 +14,8 @@ interface CardProps {
   style?: React.CSSProperties;
   onClick?: () => void;
   title?: string;
+  /** Use the double-size face, for a card held up to be read. */
+  hires?: boolean;
 }
 
 function colorClass(defColor: string | undefined, category: string, kind?: 'curse' | 'reward') {
@@ -33,6 +35,7 @@ export const CardView = memo(function CardView({
   style,
   onClick,
   title,
+  hires = false,
 }: CardProps) {
   const def = tryGetCardDef(card.defId);
   const sizeClass = size === 'normal' ? '' : size;
@@ -55,7 +58,7 @@ export const CardView = memo(function CardView({
   const cls = colorClass(def.color, def.category, kind);
 
   // The finished face: body, glyph, name, number and rule text in one image.
-  const art = artFor(card.defId);
+  const art = hires ? largeArtFor(card.defId) : artFor(card.defId);
 
   return (
     <div

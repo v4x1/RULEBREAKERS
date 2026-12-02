@@ -64,7 +64,7 @@ describe('a targeted curse asks who to curse', () => {
     const you = screen.getByText('Me (you)');
     expect(you).toBeTruthy();
     // the opponent is still there too
-    expect(screen.getAllByText('Opponent').some((el) => el.closest('.modal'))).toBe(true);
+    expect(screen.getAllByText('Opponent').some((el) => el.closest('.target-panel'))).toBe(true);
   });
 
   it('marks yourself so it cannot be picked by accident', () => {
@@ -81,7 +81,7 @@ describe('a targeted curse asks who to curse', () => {
     const { container } = renderGame(curseGame());
     fireEvent.click(container.querySelector('.hand-card')!);
     fireEvent.click(screen.getByText('Play it'));
-    const names = [...document.querySelectorAll('.modal button')]
+    const names = [...document.querySelectorAll('.target-panel button')]
       .map((b) => b.textContent?.trim() ?? '')
       .filter((t) => t === 'Me (you)' || t === 'Opponent');
     expect(names[names.length - 1]).toBe('Me (you)');

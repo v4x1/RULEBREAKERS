@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { audio } from '../lib/audio';
 import { useStore } from '../lib/store';
 import { Ambient, Btn, Confetti, Logo, Panel } from '../components/ui';
 import { AvatarView } from '../components/Avatar';
@@ -6,6 +8,18 @@ const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n 
 
 export function ResultScreen() {
   const { game, leaveRoom, requestRematch, playerId, room, pushToast } = useStore();
+  // The result of the match, once: first place is a win, last place of three
+  // or more is a loss, anything in between is a respectable finish.
+  const myPlace = game?.winners.find((w) => w.playerId === game.youId)?.place;
+  const seats = game?.players.length ?? 0;
+  useEffect(() => {
+    if (!myPlace) return;
+    const t = window.setTimeout(
+      () => audio.play(myPlace === 1 ? 'win' : seats > 2 && myPlace === seats ? 'lose' : 'place'),
+      350,
+    );
+    return () => window.clearTimeout(t);
+  }, [myPlace, seats]);
   if (!game) return null;
   const ranked = [...game.winners].sort((a, b) => a.place - b.place);
   const mine = ranked.find((r) => r.playerId === game.youId);

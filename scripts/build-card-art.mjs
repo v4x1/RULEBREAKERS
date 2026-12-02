@@ -34,27 +34,34 @@ const OUT = 'src/assets/card-art';
 const W = 380;
 const H = 570;
 const WEBP = { quality: 82, effort: 6 };
+/**
+ * Cards with a rule to read are also baked at twice the size: they are held up
+ * full screen, where the 380px face would be soft.
+ */
+const LARGE_OUT = 'src/assets/card-art-large';
 
-async function layer(file) {
+async function layer(file, w, h) {
   const source = path.join(CARDS, file);
   const meta = await sharp(source).metadata();
   if (meta.width * 3 !== meta.height * 2) {
     throw new Error(`${source} is ${meta.width}×${meta.height}; card layers must be 2:3 sheets`);
   }
-  return sharp(source).resize(W, H, { fit: 'fill' }).png().toBuffer();
+  return sharp(source).resize(w, h, { fit: 'fill' }).png().toBuffer();
 }
 
-async function buildFace({ layers, out, text }) {
-  const [base, ...rest] = await Promise.all(layers.map(layer));
+async function buildFace({ layers, out, text }, dir = OUT, scale = 1) {
+  const w = W * scale;
+  const h = H * scale;
+  const [base, ...rest] = await Promise.all(layers.map((file) => layer(file, w, h)));
   const composite = rest.map((input) => ({ input, left: 0, top: 0 }));
   if (text) {
     composite.push({
-      input: Buffer.from(textSvg({ width: W, height: H, ...text })),
+      input: Buffer.from(textSvg({ width: w, height: h, ...text })),
       left: 0,
       top: 0,
     });
   }
-  await sharp(base).composite(composite).webp(WEBP).toFile(path.join(OUT, `${out}.webp`));
+  await sharp(base).composite(composite).webp(WEBP).toFile(path.join(dir, `${out}.webp`));
 }
 
 /* ------------------------------------------------------------------ */
@@ -75,6 +82,7 @@ const RULE_FILES = { 'the-leech': 'leech' };
 
 async function main() {
   await fs.mkdir(OUT, { recursive: true });
+  await fs.mkdir(LARGE_OUT, { recursive: true });
   const { RULE_DEFS, CHAOS_DEFS, ACTION_LABEL } = await import('../shared/catalogue.ts');
 
   const jobs = [];
@@ -119,7 +127,9 @@ async function main() {
   await Promise.all(
     Array.from({ length: 6 }, async () => {
       while (queue.length) {
-        await buildFace(queue.shift());
+        const job = queue.shift();
+        await buildFace(job);
+        if (job.text?.description) await buildFace(job, LARGE_OUT, 2);
         done++;
       }
     }),

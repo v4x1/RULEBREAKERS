@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../../shared/config';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
@@ -17,12 +17,19 @@ export function LobbyScreen() {
   if (!room) return null;
   const me = room.players.find((p) => p.id === playerId);
   const isHost = room.hostId === playerId;
+  // Someone arriving or leaving, heard even when it is not you who pressed it.
+  const seen = useRef(room.players.length);
+  useEffect(() => {
+    const n = room.players.length;
+    if (n > seen.current) audio.play('join');
+    else if (n < seen.current) audio.play('leave');
+    seen.current = n;
+  }, [room.players.length]);
   const allReady = room.players.length >= MIN_PLAYERS && room.players.every((p) => p.ready);
 
   async function start() {
     setError(null);
     setBusy(true);
-    audio.play('start');
     const err = await startGame({ startingHand, cursePool });
     if (err) setError(err);
     setBusy(false);
@@ -187,11 +194,11 @@ export function LobbyScreen() {
           )}
 
           <div className="row" style={{ gap: 9, flexWrap: 'wrap' }}>
-            <Btn variant={me?.ready ? 'ghost' : 'lime'} onClick={() => { audio.play('click'); void toggleReady(); }}>
+            <Btn variant={me?.ready ? 'ghost' : 'lime'} onClick={() => { audio.play(me?.ready ? 'toggle-off' : 'ready'); void toggleReady(); }}>
               {me?.ready ? 'Unready' : 'Ready up'}
             </Btn>
             {isHost && room.players.length < MAX_PLAYERS && (
-              <Btn variant="ghost" onClick={() => { audio.play('click'); void addBot(); }}>
+              <Btn variant="ghost" onClick={() => { void addBot(); }}>
                 + Add bot
               </Btn>
             )}

@@ -1,9 +1,12 @@
 export interface Settings {
   sfx: boolean;
+  /** The menu music. */
+  music: boolean;
   animations: boolean;
   reducedMotion: boolean;
   masterVolume: number;
   sfxVolume: number;
+  musicVolume: number;
   showTooltips: boolean;
   /** Size of cards on the table. Real CSS scale, not cosmetic. */
   cardScale: 'compact' | 'normal' | 'large';
@@ -14,10 +17,12 @@ const KEY = 'rulebreakers.settings.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
   sfx: true,
+  music: true,
   animations: true,
   reducedMotion: false,
   masterVolume: 0.7,
-  sfxVolume: 0.7,
+  sfxVolume: 0.8,
+  musicVolume: 0.5,
   showTooltips: true,
   cardScale: 'normal',
   nickname: '',

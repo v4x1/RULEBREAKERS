@@ -26,7 +26,6 @@ export function MenuScreen() {
   const { setScreen } = useStore();
 
   const go = (s: 'play' | 'howto' | 'settings') => {
-    audio.play('click');
     setScreen(s);
   };
 

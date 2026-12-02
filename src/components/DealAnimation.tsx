@@ -125,10 +125,10 @@ export function DealAnimation({ targets, myCards, onProgress, onDone }: DealAnim
 
   // One shuffle sound at the top, then a soft tap per card.
   useEffect(() => {
-    audio.play('start');
+    audio.play('shuffle');
   }, []);
   useEffect(() => {
-    if (dealt > 0) audio.play('card');
+    if (dealt > 0) audio.play('deal');
   }, [dealt]);
 
   return (

@@ -22,7 +22,7 @@ import { GameScreen } from '../src/screens/GameScreen';
 import { mockGame, skipDealAnimation } from './helpers/game-harness';
 
 const here = path.resolve(__dirname, '..');
-const tableCss = readFileSync(path.join(here, 'src/styles/table.css'), 'utf8');
+const tableCss = readFileSync(path.join(here, 'src/styles/viewer.css'), 'utf8');
 
 function rulesFor(selector: string): string[] {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -70,9 +70,9 @@ describe('break cards are held up before they are played', () => {
     // the fixture's second break is Mass Draw, a chaos card
     fireEvent.click(breaksInHand(container)[1]);
 
-    // shown, large, in the centre layer — and nothing sent yet
-    expect(container.querySelector('.break-confirm-layer')).toBeTruthy();
-    expect(container.querySelector('.break-confirm .card.huge')).toBeTruthy();
+    // shown, large, with no box around it, in the centre layer — and nothing sent yet
+    expect(container.querySelector('.card-viewer')).toBeTruthy();
+    expect(container.querySelector('.card-viewer .card.huge')).toBeTruthy();
     expect(container.querySelector('.break-name')?.textContent).toBe('Mass Draw');
     expect(container.querySelector('.break-text')?.textContent).toMatch(/every opponent draws 2 cards/i);
     expect(sent).toEqual([]);
@@ -87,7 +87,7 @@ describe('break cards are held up before they are played', () => {
 
     fireEvent.click(getByText('Play it'));
     expect(sent).toEqual([{ type: 'play', cardUid: 'h3' }]);
-    expect(container.querySelector('.break-confirm-layer')).toBeNull();
+    expect(container.querySelector('.card-viewer')).toBeNull();
   });
 
   it('sends nothing at all when the card is put back', () => {
@@ -97,14 +97,14 @@ describe('break cards are held up before they are played', () => {
     fireEvent.click(breaksInHand(container)[1]);
     fireEvent.click(getByText('Put it back'));
     expect(sent).toEqual([]);
-    expect(container.querySelector('.break-confirm-layer')).toBeNull();
+    expect(container.querySelector('.card-viewer')).toBeNull();
   });
 
   it('stops a break card that cannot be played yet at the card itself', () => {
     const { sent, container } = renderWithSpy({ isYourTurn: false, canPlay: {} });
     fireEvent.click(breaksInHand(container)[0]);
     expect(sent).toEqual([]);
-    expect(container.querySelector('.break-confirm-layer')).toBeNull();
+    expect(container.querySelector('.card-viewer')).toBeNull();
   });
 
   it('hands a targeted curse on to the target chooser', () => {
@@ -115,19 +115,20 @@ describe('break cards are held up before they are played', () => {
     fireEvent.click(breaksInHand(container)[0]);
     fireEvent.click(getByText('Play it'));
     // the confirm closes and the target chooser takes over
-    expect(container.querySelector('.break-confirm-layer')).toBeNull();
+    expect(container.querySelector('.break-view')).toBeNull();
     // a curse asks who to curse, and offers you as one of the answers
     expect(screen.getByText('Choose who to curse')).toBeTruthy();
     expect(sent).toEqual([]);
   });
 
   it('places the layer over the table, centred, not in a corner', () => {
-    const [layer] = rulesFor('.break-confirm-layer');
+    const [layer] = rulesFor('.card-viewer');
     expect(layer).toMatch(/position:\s*fixed/);
     expect(layer).toMatch(/inset:\s*0/);
     expect(layer).toMatch(/place-items:\s*center/);
-    const [inner] = rulesFor('.break-confirm');
-    // a card and its text side by side, with the card standing off the table
-    expect(inner).toMatch(/display:\s*flex/);
+    // the card stands on its own, with the choices stacked underneath it
+    const [stage] = rulesFor('.card-viewer-stage');
+    expect(stage).toMatch(/display:\s*flex/);
+    expect(stage).toMatch(/flex-direction:\s*column/);
   });
 });

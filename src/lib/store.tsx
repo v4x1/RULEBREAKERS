@@ -17,7 +17,7 @@ import type {
 import { emitAck, getSocket, type GamePayload } from './socket';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
 import { MAX_PLAYERS } from '../../shared/config';
-import { audio } from './audio';
+import { audio, type SfxName } from './audio';
 
 export type Screen = 'menu' | 'play' | 'identity' | 'lobby' | 'game' | 'howto' | 'settings';
 
@@ -131,10 +131,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     audio.update({
       sfx: settings.sfx,
+      music: settings.music,
       master: settings.masterVolume,
       sfxVol: settings.sfxVolume,
+      musicVol: settings.musicVolume,
     });
-  }, [settings, screen]);
+  }, [settings]);
+
+  // Music belongs to the menus and the lobby; the match itself is left to the
+  // cards, so the table sounds are never competing with a tune.
+  useEffect(() => {
+    audio.music(screen === 'game' ? null : 'menu');
+  }, [screen]);
 
   useEffect(() => {
     const reduced = settings.reducedMotion;
@@ -208,7 +216,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       for (const ev of events) {
         if (seenEvents.current.has(ev.seq)) continue;
         seenEvents.current.add(ev.seq);
-        handleGameEvent(ev, pushToast, settings.sfx);
+        handleGameEvent(ev, pushToast, state.youId);
         if (ev.type === 'effect:breakdown') setFx({ kind: 'shatter', seq: ev.seq });
         else if (ev.type === 'chaos:apocalypse') setFx({ kind: 'chaos', seq: ev.seq });
         else if (ev.type === 'chaos:dark') setFx({ kind: 'dark', seq: ev.seq });
@@ -476,61 +484,106 @@ export function translateError(value: string): string {
   return 'Something went wrong. Try again.';
 }
 
-function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sfx: boolean) {
-  const play = (n: Parameters<typeof audio.play>[0]) => {
-    if (sfx) audio.play(n);
-  };
+/**
+ * The sound of a game event. This is the only place game sounds are chosen, so
+ * a card played by you, a friend or a bot sounds the same and never twice.
+ */
+function soundFor(ev: GameEvent, youId: string): SfxName | null {
+  const mine = ev.playerId === youId;
+  switch (ev.type) {
+    case 'card:played':
+      return 'card';
+    case 'rule:activated':
+    case 'reward:lucky':
+      return ev.style === 'reward' || ev.type === 'reward:lucky' ? 'reward' : 'curse';
+    case 'rule:destroyed':
+      return 'destroyed';
+    case 'effect:breakdown':
+      return 'break';
+    case 'effect:blocked':
+      return 'blocked';
+    case 'effect:punish':
+    case 'victory:blocked':
+      return 'declined';
+    case 'action:reverse':
+      return 'reverse';
+    case 'action:draw2':
+    case 'action:draw2-stack':
+      return 'draw2';
+    case 'action:draw2-hit':
+    case 'draw:voluntary':
+    case 'draw:forced':
+      return 'draw';
+    case 'action:skip':
+      return 'skip';
+    case 'action:swap':
+      return 'swap';
+    case 'action:steal':
+      return 'steal';
+    case 'curse:tick':
+      return 'tick';
+    case 'curse:goblin':
+      return 'goblin';
+    case 'chaos:dark':
+      return 'dark';
+    case 'chaos:undark':
+      return 'close';
+    case 'turn:start':
+      return mine ? 'turn' : null;
+    case 'victory:place':
+      return mine ? 'place' : 'ready';
+    case 'draw:empty':
+    case 'game:stalemate':
+      return 'error';
+    default:
+      return ev.type.startsWith('chaos:') ? 'chaos' : null;
+  }
+}
+
+function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, youId: string) {
+  const sound = soundFor(ev, youId);
+  if (sound) audio.play(sound);
   switch (ev.type) {
     case 'rule:activated':
       push({ title: ev.title ?? 'RULE ACTIVATED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'rule' });
-      play(ev.style === 'reward' ? 'reward' : 'curse');
       break;
     case 'rule:destroyed':
       push({ title: ev.title ?? 'RULE DESTROYED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'rule' });
-      play('curse');
       break;
     case 'effect:breakdown':
       push({ title: 'EFFECT BROKEN', text: `${ev.text ?? ''} The effect could not continue.`, style: 'bad' });
-      play('break');
       break;
     case 'effect:punish':
       push({ title: ev.title ?? 'PUNISHMENT', text: ev.text ?? '', style: 'bad' });
       break;
     case 'effect:blocked':
       push({ title: ev.title ?? 'BLOCKED', text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'info' });
-      play('reward');
       break;
     case 'action:reverse':
       push({ title: 'ACTION ACTIVATED', text: ev.text ?? 'Reverse — playing direction changed.', style: 'info' });
-      play('card');
       break;
     case 'action:draw2':
     case 'action:draw2-stack':
     case 'action:draw2-hit':
       push({ title: ev.title ?? 'DRAW TWO', text: ev.text ?? '', style: 'info' });
-      play('draw');
       break;
     case 'action:skip':
     case 'action:swap':
     case 'action:steal':
     case 'card:played':
       if (ev.text) push({ title: ev.title ?? 'ACTION', text: ev.text, style: 'info' });
-      play('card');
       break;
     case 'curse:tick':
       if (ev.title) push({ title: ev.title, text: ev.text ?? '', style: 'curse' });
-      play('curse');
       break;
     case 'curse:goblin':
       push({ title: ev.title ?? "GOBLIN'S TOUCH", text: ev.text ?? '', style: 'curse' });
-      play('chaos');
       break;
     case 'curse:goblin-end':
       push({ title: ev.title ?? "GOBLIN'S TOUCH ENDED", text: ev.text ?? '', style: 'info' });
       break;
     case 'chaos:dark':
       push({ title: ev.title ?? 'DARK CURSE', text: ev.text ?? '', style: 'chaos' });
-      play('chaos');
       break;
     case 'chaos:undark':
       push({ title: ev.title ?? 'SHADOW PACK REMOVED', text: ev.text ?? '', style: 'info' });
@@ -546,18 +599,15 @@ function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sf
     case 'chaos:reversal':
     case 'chaos:reality':
       push({ title: ev.title ?? 'CHAOS', text: ev.text ?? '', style: 'chaos' });
-      play('chaos');
       break;
     case 'victory:place':
       push({ title: ev.title ?? 'PLACE', text: ev.text ?? '', style: 'reward' });
-      play('win');
       break;
     case 'victory:blocked':
       push({ title: 'VICTORY BLOCKED', text: ev.text ?? '', style: 'bad' });
       break;
     case 'game:ended':
       push({ title: 'MATCH OVER', text: ev.text ?? '', style: 'info' });
-      play('win');
       break;
     case 'draw:empty':
       push({ title: ev.title ?? 'DRAW PILE', text: ev.text ?? '', style: 'bad' });
@@ -568,6 +618,7 @@ function handleGameEvent(ev: GameEvent, push: (t: Omit<Toast, 'id'>) => void, sf
     case 'draw:cards':
     case 'draw:forced':
     case 'reward:oracle':
+    case 'reward:lucky':
       break;
     default:
       if (ev.title) push({ title: ev.title, text: ev.text ?? '', style: (ev.style as Toast['style']) ?? 'info' });

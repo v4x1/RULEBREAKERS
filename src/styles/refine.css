@@ -1,0 +1,298 @@
+/* ==================================================================
+   Refinement pass. Loaded after the cartoon theme: it keeps its layout
+   and drops the loud parts, so the interface sits with the cards and the
+   logo instead of competing with them.
+
+   - one deep midnight blue, lit from above, behind everything
+   - cream parchment panels with a thin gold line, like the card frames
+   - flat, honest corners instead of wobbling blobs (curved underlines on
+     rows made controls look like they were falling out of their boxes)
+   - thin outlines and soft shadows; nothing springs, tilts or bounces
+   - one slow fade between screens
+   ================================================================== */
+
+:root {
+  --ink: #15102f;
+  --paper: #f5e9cd;
+  --paper-2: #e9d8ad;
+  --grape: #1b1344;
+  --grape-d: #140d36;
+  --violet: #3d2f8a;
+  --lime: #a6d956;
+  --lime-dark: #6fa21e;
+  --sun: #f1c349;
+  --berry: #dc5a70;
+  --sky: #4d93d6;
+  --leaf: #44b377;
+  --gold: #e9cf8a;
+
+  --boing: cubic-bezier(0.22, 1, 0.36, 1);
+  --drop: 0 3px 0 var(--ink);
+  --wobble-a: 16px;
+  --wobble-b: 16px;
+}
+
+/* ------------------------------------------------------------ backdrop */
+body,
+body .screen {
+  background:
+    radial-gradient(120% 80% at 50% -10%, #33267a 0%, rgba(51, 38, 122, 0) 60%),
+    linear-gradient(180deg, #1b1344 0%, #120b30 100%);
+}
+.toon-pattern {
+  animation: none;
+  opacity: 0.1;
+}
+.toon-burst {
+  animation: none;
+  opacity: 0.35;
+}
+body .room-floor {
+  background: radial-gradient(90% 70% at 50% 40%, #241a5a 0%, #150e38 70%, #0e0824 100%);
+}
+.toon-table {
+  background: radial-gradient(ellipse at 50% 42%, #243f6a 0%, #1a2f55 58%, #13233f 100%);
+  border: 3px solid #0d0a20;
+  box-shadow:
+    inset 0 0 0 3px rgba(233, 207, 138, 0.28),
+    0 0 0 7px var(--active),
+    0 0 0 10px #0d0a20,
+    0 22px 40px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.6s ease;
+}
+
+/* -------------------------------------------------------------- shapes */
+/* No blobs: every row, chip and tile has a plain corner. */
+body :is(.lobby-player, .menu-choice, .howto-nav, .result-row, .settings-row, .turn-banner, .notif, .prompt-card),
+body :is(.lobby-player, .menu-choice, .result-row, .notif):nth-child(2n) {
+  border-radius: 14px;
+}
+body :is(.seat-frame, .avatar-chip, .lobby-avatar, .preview-avatar, .color-orb) {
+  border-radius: 50%;
+}
+body :is(.draw-count, .history-btn, .turn-banner) {
+  border-radius: 999px;
+}
+body :is(.draw-pile, .discard-slot) {
+  border-radius: 16px;
+}
+body .prompt-card {
+  border-width: 3px;
+  border-radius: 18px;
+}
+body .card,
+body .card:nth-child(2n) {
+  border-radius: 13px;
+  border-width: 3px;
+}
+body .card.small,
+body .card.tiny {
+  border-radius: 9px;
+}
+body .panel,
+body .gummy-panel,
+body .side-panel {
+  border-radius: 20px;
+}
+/* the settings rows were the worst case: a curved underline with the
+   switch sitting on top of it */
+body .settings-row {
+  border-radius: 0;
+  border-bottom: 1px solid rgba(21, 16, 47, 0.16);
+  padding: 12px 0;
+}
+body .settings-row:last-of-type {
+  border-bottom: 0;
+}
+
+/* ------------------------------------------------------------- outlines */
+body :is(.btn, .history-btn, .upload-btn, .portrait-remove, .menu-action, .menu-choice, .input, .seg, .pill, .notif, .opponent, .lobby-player, .howto-nav) {
+  border-width: 3px;
+}
+body .panel,
+body .gummy-panel,
+body .side-panel,
+
+body .steal-picker {
+  border-width: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(233, 207, 138, 0.55),
+    0 14px 30px rgba(0, 0, 0, 0.42);
+}
+body .panel > .panel-top {
+  background: linear-gradient(180deg, #43349a, #34277e);
+  border-bottom: 3px solid var(--ink);
+}
+body :is(.btn, .history-btn, .upload-btn, .menu-action, .menu-choice, .opponent, .notif, .lobby-player) {
+  box-shadow: 0 3px 0 var(--ink);
+}
+body .btn::before,
+body .menu-action::before {
+  opacity: 0.5;
+}
+/* hover and press: a small lift, never a tilt or a squash */
+body :is(.btn, .history-btn, .upload-btn, .menu-action, .menu-choice):hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--ink);
+}
+body :is(.btn, .history-btn, .upload-btn, .menu-action, .menu-choice):active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+body .btn.ghost {
+  background: #ece2c6;
+}
+
+/* ---------------------------------------------------------- lettering */
+body :is(.panel-title, .prompt-title, .turn-banner, .pile-label, .play-heading, .break-name, .effect-zone-title) {
+  -webkit-text-stroke: 3px var(--ink);
+  text-shadow: 0 2px 0 var(--ink);
+}
+body .area-B .effect-zone-title {
+  -webkit-text-stroke: 0;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  color: #f6ecd2;
+}
+body .howto-section h2 {
+  transform: none;
+}
+body .settings-label {
+  font-size: 17px;
+}
+body .settings-desc {
+  font-size: 12.5px;
+}
+
+/* seats: the player whose turn it is gets a steady gold ring, not a hop */
+body .opponent {
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+body .opponent.is-turn {
+  background: var(--paper);
+  animation: none;
+  box-shadow:
+    0 0 0 3px var(--sun),
+    0 0 22px rgba(241, 195, 73, 0.55),
+    0 4px 0 var(--ink);
+}
+
+/* the effect zone sits in the same dark glass as the card view */
+body .game-screen .area-B,
+body .area-B {
+  background: rgba(16, 11, 38, 0.72);
+  border-color: rgba(233, 207, 138, 0.5);
+  color: #f6ecd2;
+}
+
+/* ------------------------------------------------------------- shouts */
+.callout {
+  animation: callout 1.2s ease both;
+}
+.callout-burst {
+  stroke-width: 5;
+}
+.callout-text {
+  rotate: 0deg;
+}
+.callout-text b {
+  -webkit-text-stroke: 6px var(--ink);
+  text-shadow: 0 3px 0 var(--ink);
+}
+@keyframes callout {
+  0% {
+    scale: 0.88;
+    opacity: 0;
+  }
+  16% {
+    scale: 1;
+    opacity: 1;
+  }
+  80% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.03;
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------ screen changes */
+/* One dark veil that lifts: no bars, no colours, nothing sweeping across.
+   The page underneath eases in just behind it. */
+.screen-wipe i {
+  display: none;
+}
+.screen-wipe i:first-child {
+  display: block;
+  inset: 0;
+  width: auto;
+  border: 0;
+  transform: none;
+  background: #120b30;
+  animation: veil-lift 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes veil-lift {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+body .screen > * {
+  animation: screen-settle 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes screen-settle {
+  from {
+    opacity: 0.4;
+    transform: translateY(8px);
+  }
+}
+/* menus and popups arrive with a quiet fade, not a spring */
+body .modal-backdrop > .modal {
+  animation: popup-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+body .logo-wrap {
+  animation: logo-drop 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+body.reduced-motion .screen > *,
+body.no-anim .screen > * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  body .screen > *,
+  body .modal-backdrop > .modal {
+    animation: none;
+  }
+}
+
+/* the last row of a tall panel must never sit on the bottom edge */
+body .screen-inner {
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+/* settings rows: the words take the space, the control keeps its own width */
+.settings-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.settings-row > :not(:first-child) {
+  flex: 0 0 auto;
+}
+.settings-row .slider {
+  width: 150px;
+  max-width: 42vw;
+}
+@media (max-width: 480px) {
+  .settings-row:has(.seg) {
+    flex-wrap: wrap;
+  }
+}

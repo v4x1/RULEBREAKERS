@@ -31,7 +31,7 @@ export function StealPicker({ targetName, count, reason, onPick, busy }: StealPi
 
   const choose = (i: number) => {
     if (picked !== null || busy) return;
-    audio.play('card');
+    audio.play('select');
     setPicked(i);
     // A beat of "you took that one" before the state changes under you.
     window.setTimeout(() => onPick(i), 380);

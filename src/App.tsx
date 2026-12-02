@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from './lib/store';
 import { audio } from './lib/audio';
 import { MenuScreen, PlayScreen } from './screens/MenuScreen';
@@ -10,6 +10,16 @@ import { SettingsScreen } from './screens/SettingsScreen';
 
 export default function App() {
   const { screen } = useStore();
+
+  // A soft whoosh under every change of screen (not on the first one).
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    audio.play('screen');
+  }, [screen]);
 
   // Browsers require a gesture before audio can start.
   useEffect(() => {

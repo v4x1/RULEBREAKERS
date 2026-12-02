@@ -22,7 +22,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-pink" aria-hidden="true">✦</span>
                 Sound effects
               </div>
               <div className="settings-desc">Cards, curses and chaos impacts</div>
@@ -32,7 +31,20 @@ export function SettingsScreen() {
               label="Sound effects"
               onChange={(v) => {
                 updateSettings({ sfx: v });
-                if (v) audio.play('click');
+              }}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <div className="settings-label">Music</div>
+              <div className="settings-desc">Menu and lobby theme</div>
+            </div>
+            <Switch
+              on={settings.music}
+              label="Music"
+              onChange={(v) => {
+                updateSettings({ music: v });
               }}
             />
           </div>
@@ -40,7 +52,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-blue" aria-hidden="true">✧</span>
                 Animations
               </div>
               <div className="settings-desc">Card flights, flips and shatter effects</div>
@@ -55,7 +66,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-purple" aria-hidden="true">☾</span>
                 Reduced motion
               </div>
               <div className="settings-desc">Calms the logo and all transitions</div>
@@ -70,7 +80,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-lime" aria-hidden="true">◍</span>
                 Master volume</div>
               <div className="settings-desc">{Math.round(settings.masterVolume * 100)}%</div>
             </div>
@@ -88,7 +97,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-blue" aria-hidden="true">✦</span>
                 Effects volume</div>
               <div className="settings-desc">{Math.round(settings.sfxVolume * 100)}%</div>
             </div>
@@ -105,8 +113,24 @@ export function SettingsScreen() {
 
           <div className="settings-row">
             <div>
+              <div className="settings-label">Music volume</div>
+              <div className="settings-desc">{Math.round(settings.musicVolume * 100)}%</div>
+            </div>
+            <input
+              className="slider"
+              type="range"
+              aria-label="Music volume"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.musicVolume}
+              onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div>
               <div className="settings-label">
-                <span className="settings-icon tone-purple" aria-hidden="true">!</span>
                 Tooltips
               </div>
               <div className="settings-desc">Hover hints on cards and rules</div>
@@ -121,7 +145,6 @@ export function SettingsScreen() {
           <div className="settings-row">
             <div>
               <div className="settings-label">
-                <span className="settings-icon tone-lime" aria-hidden="true">⤢</span>
                 Interface scale
               </div>
               <div className="settings-desc">Sizing of cards on the table</div>
@@ -135,7 +158,6 @@ export function SettingsScreen() {
               ]}
               onChange={(v) => {
                 updateSettings({ cardScale: v as 'compact' | 'normal' | 'large' });
-                audio.play('click');
               }}
             />
           </div>
@@ -148,7 +170,8 @@ export function SettingsScreen() {
             <Btn
               variant="lime"
               size="small"
-              onClick={() => audio.play('win')}
+              silent
+              onClick={() => audio.play('reward')}
             >
               Test sound
             </Btn>
@@ -156,7 +179,7 @@ export function SettingsScreen() {
         </Panel>
 
         <p className="muted center-text" style={{ marginTop: 12 }}>
-          Settings are saved on this device. Defaults keep the full cartoon experience on.
+          Settings are saved on this device.
         </p>
       </div>
     </div>
