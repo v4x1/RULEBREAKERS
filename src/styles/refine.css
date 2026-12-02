@@ -39,13 +39,10 @@ body .screen {
     radial-gradient(120% 80% at 50% -10%, #33267a 0%, rgba(51, 38, 122, 0) 60%),
     linear-gradient(180deg, #1b1344 0%, #120b30 100%);
 }
+/* the drifting card-and-star pattern stays: it is slow and the same colour
+   family as the sky behind it, so it moves without flashing */
 .toon-pattern {
-  animation: none;
-  opacity: 0.1;
-}
-.toon-burst {
-  animation: none;
-  opacity: 0.35;
+  opacity: 1;
 }
 body .room-floor {
   background: radial-gradient(90% 70% at 50% 40%, #241a5a 0%, #150e38 70%, #0e0824 100%);
@@ -295,4 +292,192 @@ body .screen-inner {
   .settings-row:has(.seg) {
     flex-wrap: wrap;
   }
+}
+
+/* ---------------------------------------- panel top edge
+   The header sits inside a 3px frame, so its corners are the frame's radius
+   minus the frame, and it is lit on the inside by the same hairline. */
+body div.panel:nth-of-type(n),
+body div.panel {
+  border-radius: 20px;
+}
+body div.panel > .panel-top {
+  border-radius: 17px 17px 0 0;
+  margin: -22px -22px 18px;
+  border-bottom-width: 3px;
+}
+/* menu and room buttons: icons drawn straight on the button, no discs */
+body .menu-action-icon {
+  width: 46px;
+  height: 46px;
+}
+body .menu-action-play .menu-action-icon {
+  width: 60px;
+  height: 60px;
+}
+body .menu-choice .mc-icon {
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body .menu-action-icon svg,
+body .menu-choice .mc-icon svg {
+  filter: drop-shadow(0 2px 0 rgba(21, 16, 47, 0.28));
+}
+body .menu-action-icon,
+body .menu-action-play .menu-action-icon {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+body .menu-action-icon {
+  width: 52px;
+  height: 52px;
+}
+body .menu-action-play .menu-action-icon {
+  width: 72px;
+  height: 72px;
+}
+body .menu-choice .mc-icon,
+body .menu-choice.highlight .mc-icon {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* panels sit square to the screen: the old hand-inked tilt made the top edge
+   (and the header meeting it) look crooked */
+body div.panel,
+body div.panel:nth-of-type(n),
+body .panel-title {
+  transform: none;
+}
+
+/* ---------------------------------------------- effect wash
+   When something happens to the table the screen edges take the colour of the
+   effect for a moment; the burst in the middle then needs less shouting. */
+.callout-wash {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  pointer-events: none;
+  --wash: 241, 195, 73;
+  background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(var(--wash), 0.34) 100%);
+  animation: wash 1.15s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+.callout-wash.berry { --wash: 229, 84, 107; }
+.callout-wash.sky { --wash: 77, 147, 214; }
+.callout-wash.leaf { --wash: 63, 174, 114; }
+.callout-wash.violet { --wash: 122, 75, 224; }
+.callout-wash.lime { --wash: 166, 217, 86; }
+.callout-wash.dark { --wash: 0, 0, 0; }
+@keyframes wash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+body.reduced-motion .callout-wash,
+body.no-anim .callout-wash {
+  display: none;
+}
+/* the shout itself: rises, holds, thins away; no wobble */
+body .callout {
+  animation: shout 1.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes shout {
+  0% { opacity: 0; scale: 0.82; translate: -50% -44%; }
+  18% { opacity: 1; scale: 1.04; translate: -50% -50%; }
+  30% { scale: 1; }
+  78% { opacity: 1; scale: 1; translate: -50% -50%; }
+  100% { opacity: 0; scale: 1.06; translate: -50% -56%; }
+}
+
+/* ---------------------------------------------------------- the podium
+   Built in order: the blocks rise from the floor (third, second, first), then
+   each player drops onto theirs, then the crown settles on the winner. */
+body .podium-spot {
+  animation: none;
+  --d: 0.35s;
+}
+body .podium-spot.place-4 { --d: 0.2s; }
+body .podium-spot.place-3 { --d: 0.35s; animation: none; }
+body .podium-spot.place-2 { --d: 0.8s; animation: none; }
+body .podium-spot.place-1 { --d: 1.35s; animation: none; }
+body .podium-block {
+  position: relative;
+  overflow: hidden;
+  transform-origin: 50% 100%;
+  animation: podium-grow 0.85s cubic-bezier(0.2, 0.9, 0.25, 1) var(--d) backwards;
+}
+body .podium-face,
+body .podium-name {
+  animation: podium-drop 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) calc(var(--d) + 0.55s) backwards;
+}
+body .place-1 .podium-face {
+  animation:
+    podium-drop 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) calc(var(--d) + 0.55s) backwards,
+    bob 2.6s ease-in-out calc(var(--d) + 1.6s) infinite;
+}
+body .podium-crown {
+  animation: crown-on 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) calc(var(--d) + 1.05s) backwards;
+}
+/* one pass of light across the winner's block, once it is up */
+body .place-1 .podium-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: podium-shine 1.1s ease-in-out calc(var(--d) + 0.9s) both;
+}
+body .result-verdict {
+  animation: verdict-in 0.9s cubic-bezier(0.2, 0.8, 0.25, 1) 0.15s backwards;
+}
+@keyframes podium-grow {
+  from { transform: scaleY(0); opacity: 0; }
+  60% { opacity: 1; }
+  80% { transform: scaleY(1.04); }
+  to { transform: scaleY(1); }
+}
+@keyframes podium-drop {
+  from { transform: translateY(-34px) scale(0.86); opacity: 0; }
+  70% { transform: translateY(3px) scale(1.02); opacity: 1; }
+  to { transform: none; }
+}
+@keyframes crown-on {
+  from { transform: translateY(-26px) rotate(-18deg) scale(0.6); opacity: 0; }
+  70% { transform: translateY(2px) rotate(-6deg) scale(1.05); opacity: 1; }
+  to { transform: none; }
+}
+@keyframes podium-shine {
+  to { transform: translateX(120%); }
+}
+@keyframes verdict-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.92); letter-spacing: 0.12em; }
+  to { opacity: 1; transform: none; letter-spacing: 0; }
+}
+body.reduced-motion .podium-block,
+body.reduced-motion .podium-face,
+body.reduced-motion .podium-name,
+body.reduced-motion .podium-crown,
+body.reduced-motion .place-1 .podium-block::after,
+body.no-anim .podium-block,
+body.no-anim .podium-face,
+body.no-anim .podium-name,
+body.no-anim .podium-crown,
+body.no-anim .place-1 .podium-block::after {
+  animation: none;
+}
+
+/* a panel with a header has no inner hairline: it showed as a pale line along
+   the top edge and around the header's corners */
+body div.panel:has(> .panel-top) {
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
 }

@@ -14,11 +14,13 @@ export function ResultScreen() {
   const seats = game?.players.length ?? 0;
   useEffect(() => {
     if (!myPlace) return;
+    // the blocks rise one after another; the verdict sound lands with the winner's block
+    const ticks = [350, 800].map((ms) => window.setTimeout(() => audio.play('tick'), ms));
     const t = window.setTimeout(
       () => audio.play(myPlace === 1 ? 'win' : seats > 2 && myPlace === seats ? 'lose' : 'place'),
-      350,
+      1350,
     );
-    return () => window.clearTimeout(t);
+    return () => [t, ...ticks].forEach((id) => window.clearTimeout(id));
   }, [myPlace, seats]);
   if (!game) return null;
   const ranked = [...game.winners].sort((a, b) => a.place - b.place);

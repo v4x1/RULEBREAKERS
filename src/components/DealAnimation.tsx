@@ -41,9 +41,9 @@ interface DealAnimationProps {
   onDone: () => void;
 }
 
-const DEAL_STEP = 120; // ms between cards
-const SHUFFLE_MS = 560;
-const TRAVEL_MS = 0.3;
+const DEAL_STEP = 110; // ms between cards
+const SHUFFLE_MS = 900;
+const TRAVEL_MS = 0.46;
 
 export function DealAnimation({ targets, myCards, onProgress, onDone }: DealAnimationProps) {
   const [phase, setPhase] = useState<'shuffle' | 'deal'>('shuffle');
@@ -137,22 +137,32 @@ export function DealAnimation({ targets, myCards, onProgress, onDone }: DealAnim
       <div className="deal-deck-anchor">
         <motion.div
           className="deal-deck"
-          initial={{ scale: 0.7, opacity: 0, rotate: 0 }}
-          animate={
-            phase === 'shuffle'
-              ? { scale: 1, opacity: 1, rotate: [0, -5, 5, -3, 0] }
-              : { scale: 0.94, opacity: 1, rotate: 0 }
-          }
-          transition={
-            phase === 'shuffle'
-              ? { rotate: { duration: SHUFFLE_MS / 1000, ease: 'easeInOut' }, default: { duration: 0.25 } }
-              : { duration: 0.25 }
-          }
+          initial={{ scale: 0.8, opacity: 0, y: 14 }}
+          animate={{ scale: phase === 'shuffle' ? 1 : 0.94, opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         >
           <CardBack size="large" />
           {/* The pile visibly thins as cards leave it. */}
           <span className="deal-deck-depth" data-dealt={dealt} />
         </motion.div>
+        {/* Riffle: the pile splits into two halves that slide together twice. */}
+        {phase === 'shuffle' &&
+          [-1, 1].map((side) => (
+            <motion.div
+              key={side}
+              className="deal-half"
+              initial={{ x: 0, rotate: 0, opacity: 0 }}
+              animate={{
+                x: [0, side * 54, side * 4, side * 46, 0],
+                rotate: [0, side * 5, side * 1, side * 4, 0],
+                y: [0, -6, 0, -6, 0],
+                opacity: [0, 1, 1, 1, 0],
+              }}
+              transition={{ duration: SHUFFLE_MS / 1000, delay: 0.08, ease: 'easeInOut', times: [0, 0.3, 0.55, 0.78, 1] }}
+            >
+              <CardBack size="large" />
+            </motion.div>
+          ))}
       </div>
 
       {phase === 'deal' &&
@@ -163,26 +173,25 @@ export function DealAnimation({ targets, myCards, onProgress, onDone }: DealAnim
             <motion.div
               key={f.key}
               className="deal-card"
-              initial={{
-                left: '50%',
-                top: '50%',
-                x: '-50%',
-                y: '-50%',
-                rotate: 0,
-                opacity: 0,
-                scale: 0.85,
-              }}
+              initial={{ x: 'calc(-50% + 0vw)', y: 'calc(-50% + 0vh)', rotate: 0, opacity: 0, scale: 0.92 }}
               animate={{
-                left: `${f.to.x * 100}%`,
-                top: `${f.to.y * 100}%`,
-                x: '-50%',
-                // Land where that card sits in the hand, not at the panel centre.
-                y: f.to.me ? '-40%' : '-50%',
-                rotate: f.to.me ? 0 : -4,
-                opacity: 1,
-                scale: 1,
+                // A curve, not a line: out of the pile, over, and down onto the seat.
+                x: [
+                  'calc(-50% + 0vw)',
+                  `calc(-50% + ${((f.to.x - 0.5) * 55).toFixed(2)}vw)`,
+                  `calc(-50% + ${((f.to.x - 0.5) * 100).toFixed(2)}vw)`,
+                ],
+                y: [
+                  'calc(-50% + 0vh)',
+                  `calc(-50% + ${((f.to.y - 0.5) * 50 - 5).toFixed(2)}vh)`,
+                  // Land where that card sits in the hand, not at the panel centre.
+                  `calc(${f.to.me ? '-40%' : '-50%'} + ${((f.to.y - 0.5) * 100).toFixed(2)}vh)`,
+                ],
+                rotate: [0, f.to.me ? -4 : -9, f.to.me ? 0 : -4],
+                opacity: [0, 1, 1],
+                scale: [0.92, 1.08, 1],
               }}
-              transition={{ duration: TRAVEL_MS, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: TRAVEL_MS, ease: [0.3, 0.1, 0.2, 1], times: [0, 0.5, 1] }}
             >
               {art ? (
                 <img className="deal-face" src={art} alt="" draggable={false} />

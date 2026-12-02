@@ -538,124 +538,7 @@ body .menu-action-play .menu-action-text b {
   text-shadow: 0 4px 0 var(--ink);
 }
 
-/* cards tossed around the menu */
-.menu-toss {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  width: 26vw;
-  pointer-events: none;
-  z-index: 1;
-}
-.menu-toss.left {
-  left: 0;
-}
-.menu-toss.right {
-  right: 0;
-}
-.menu-toss-card {
-  position: absolute;
-  width: clamp(96px, 10.5vw, 178px);
-  aspect-ratio: 2 / 3;
-  pointer-events: auto;
-  animation: card-toss 0.8s var(--boing) backwards;
-}
-.menu-toss-face {
-  position: absolute;
-  inset: 0;
-  border: 5px solid var(--ink);
-  border-radius: 14px;
-  background: var(--ink) center / cover;
-  box-shadow: 10px 14px 0 rgba(29, 17, 53, 0.45);
-  rotate: var(--r);
-  animation: card-float 4.4s ease-in-out infinite;
-  transition:
-    scale 0.3s var(--boing),
-    rotate 0.3s var(--boing);
-}
-.menu-toss-card:hover .menu-toss-face {
-  scale: 1.12;
-  rotate: 0deg;
-}
-.menu-toss-card:nth-child(1) {
-  top: 7%;
-  left: 28%;
-  --r: -16deg;
-  animation-delay: 0.4s;
-}
-.menu-toss-card:nth-child(2) {
-  top: 39%;
-  left: 52%;
-  --r: 9deg;
-  animation-delay: 0.55s;
-}
-.menu-toss-card:nth-child(3) {
-  top: 70%;
-  left: 20%;
-  --r: -7deg;
-  animation-delay: 0.7s;
-}
-.menu-toss.right .menu-toss-card {
-  left: auto;
-}
-.menu-toss.right .menu-toss-card:nth-child(1) {
-  right: 30%;
-  --r: 14deg;
-}
-.menu-toss.right .menu-toss-card:nth-child(2) {
-  right: 52%;
-  --r: -10deg;
-}
-.menu-toss.right .menu-toss-card:nth-child(3) {
-  right: 18%;
-  --r: 8deg;
-}
-.menu-toss-card:nth-child(2) .menu-toss-face {
-  animation-delay: -1.5s;
-}
-.menu-toss-card:nth-child(3) .menu-toss-face {
-  animation-delay: -3s;
-}
-@keyframes card-toss {
-  from {
-    transform: translateY(80vh) rotate(180deg);
-  }
-}
-@keyframes card-float {
-  50% {
-    translate: 0 -14px;
-  }
-}
-/* narrow screens: two cards peek in above the logo, two below the buttons */
-@media (max-width: 820px) {
-  .menu-toss {
-    width: 50vw;
-  }
-  .menu-toss-card {
-    width: clamp(72px, 20vw, 110px);
-  }
-  .menu-toss-card:nth-child(2) {
-    display: none;
-  }
-  .menu-toss.left .menu-toss-card:nth-child(1) {
-    top: 2%;
-    left: -4%;
-  }
-  .menu-toss.right .menu-toss-card:nth-child(1) {
-    top: 4%;
-    right: -4%;
-  }
-  .menu-toss.left .menu-toss-card:nth-child(3) {
-    top: auto;
-    bottom: 1%;
-    left: 6%;
-  }
-  .menu-toss.right .menu-toss-card:nth-child(3) {
-    top: auto;
-    bottom: 3%;
-    right: 6%;
-  }
-}
+
 @media (max-height: 560px) {
   .menu-screen .logo-img {
     width: min(330px, 46vw);
@@ -665,9 +548,6 @@ body .menu-action-play .menu-action-text b {
   }
   body .menu-action-play .menu-action-text b {
     font-size: 36px;
-  }
-  .menu-toss-card:nth-child(2) {
-    display: none;
   }
 }
 
@@ -1538,7 +1418,7 @@ body .screen .screen-inner > h2.play-heading {
   }
 }
 /* motion off means still */
-body.reduced-motion :is(.toon-pattern, .toon-burst, .logo-wrap, .menu-toss-face, .lobby-avatar, .opponent, .seat-frame, .turn-banner, .draw-stack),
+body.reduced-motion :is(.toon-pattern, .toon-burst, .logo-wrap, .lobby-avatar, .opponent, .seat-frame, .turn-banner, .draw-stack),
 body.no-anim :is(.toon-pattern, .toon-burst) {
   animation: none !important;
 }
@@ -1546,7 +1426,6 @@ body.no-anim :is(.toon-pattern, .toon-burst) {
   .toon-pattern,
   .toon-burst,
   .logo-wrap,
-  .menu-toss-face,
   .lobby-avatar,
   .opponent,
   .turn-banner {

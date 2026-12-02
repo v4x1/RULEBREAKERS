@@ -1775,9 +1775,19 @@
   filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.6));
 }
 
+/* the two halves of the pile while it is shuffled */
+.deal-half {
+  position: absolute;
+  left: 0;
+  top: 0;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.5));
+}
 /* a dealt card flies from the deck to its seat */
 .deal-card {
   position: absolute;
+  left: 50%;
+  top: 50%;
+  will-change: transform;
   width: 64px;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
 }
@@ -1839,10 +1849,12 @@
 }
 .flight-card {
   position: absolute;
-  /* the left/top percentages are the card's centre, animated by framer-motion */
+  left: 0;
+  top: 0;
+  /* x/y (transform) put the card's centre on the path; this centres the card on it */
   translate: -50% -50%;
   filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
-  will-change: left, top, transform;
+  will-change: transform, opacity;
 }
 .flight-card .card {
   box-shadow:
@@ -2277,4 +2289,33 @@
     padding-bottom: 1px;
     white-space: nowrap;
   }
+}
+
+/* a card landing on the discard pile: one soft ring leaves the point of impact */
+.discard-slot {
+  position: relative;
+}
+.land-ring {
+  position: absolute;
+  inset: 8% 6%;
+  border-radius: 16px;
+  border: 3px solid rgba(255, 243, 214, 0.75);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  animation: land-ring 0.62s cubic-bezier(0.2, 0.7, 0.2, 1) 0.28s both;
+}
+@keyframes land-ring {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+body.reduced-motion .land-ring,
+body.no-anim .land-ring {
+  display: none;
 }

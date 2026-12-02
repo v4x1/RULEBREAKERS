@@ -115,6 +115,8 @@ export function Callouts({
 
   if (!enabled || !current) return null;
   return (
+    <>
+    <div key={`w${current.id}`} className={`callout-wash ${current.tone}`} aria-hidden="true" />
     <div key={current.id} className={`callout ${current.tone}`} aria-hidden="true">
       <svg viewBox="-220 -130 440 266">
         <polygon className="callout-shadow" points={BURST} transform="translate(0 12)" />
@@ -125,5 +127,6 @@ export function Callouts({
         {current.sub && <span>{current.sub}</span>}
       </div>
     </div>
+    </>
   );
 }
