@@ -151,6 +151,18 @@ export function IdentityScreen() {
 
           {localMode && (
             <div className="mode-note">
+              {settings.language === 'ar' ? (
+                <>
+                  <strong>هذا الجهاز</strong> — لم يُضبط خادم للعبة، لذا تجري المباريات داخل هذا المتصفح.
+                  يمكنك اللعب ضد الروبوتات، أو ضد لاعب ثانٍ في <em>تبويب آخر من هذا الموقع</em>. الأوراق
+                  نفسها والقواعد نفسها.
+                  <br />
+                  <strong>لا يمكن الانضمام من هنا برمز من صديق على جهاز آخر.</strong> اللعب بين الأجهزة
+                  يحتاج إلى خادم اللعبة (Node) منشوراً وإلى ربط هذا الموقع به — الخطوات في{' '}
+                  <code>DEPLOY-SERVER.md</code>.
+                </>
+              ) : (
+                <>
               <strong>This device</strong> — no game server is configured, so matches run
               inside this browser. You can play bots, or a second player in{' '}
               <em>another tab of this site{hostName ? ` (${hostName})` : ''}</em>. Same deck,
@@ -161,6 +173,8 @@ export function IdentityScreen() {
               </strong>{' '}
               Cross-device play needs the Node game server deployed and this site pointed
               at it — the steps are in <code>DEPLOY-SERVER.md</code>.
+                </>
+              )}
             </div>
           )}
 

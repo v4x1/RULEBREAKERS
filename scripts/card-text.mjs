@@ -109,3 +109,72 @@ export function textSvg({ width, height, name, nameBox, description }) {
 
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
 }
+
+/* ------------------------------------------------------------------ */
+/* Arabic                                                             */
+/* ------------------------------------------------------------------ */
+/**
+ * Arabic has to be shaped (letters change form and join, and the line runs right
+ * to left), which the outline code above does not do. The words are therefore
+ * set by Pango, through sharp, from the bundled Cairo fonts. The result is a
+ * picture of the text, laid over the card exactly like the English outlines.
+ */
+import sharp from 'sharp';
+
+const AR_NAME = { font: 'Cairo ExtraBold', file: 'cairo-extrabold.ttf' };
+const AR_BODY = { font: 'Cairo Bold', file: 'cairo-bold.ttf' };
+
+async function setText(text, { font, file }, px, extra = {}) {
+  const markup = `<span foreground="white" font="${font} ${px}">${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
+  const buf = await sharp({
+    text: { text: markup, fontfile: path.join(FONT_DIR, file), rgba: true, dpi: 72, ...extra },
+  })
+    .png()
+    .toBuffer();
+  const { width, height } = await sharp(buf).metadata();
+  return { buf, width, height };
+}
+
+/** Name (one line, shrunk to fit) and description (two lines at most). */
+export async function arabicLayers({ width, height, name, nameBox, description }) {
+  const out = [];
+  const place = (img, cx, cy) => ({
+    input: img.buf,
+    left: Math.round(cx - img.width / 2),
+    top: Math.round(cy - img.height / 2),
+  });
+
+  // The name: big, white, one line.
+  let px = width * nameBox.size * 1.12;
+  let img = await setText(name, AR_NAME, px);
+  const maxW = width * nameBox.maxW;
+  if (img.width > maxW) {
+    px = (px * maxW) / img.width;
+    img = await setText(name, AR_NAME, px);
+  }
+  // Cairo's line box sits a little low of the glyph mass.
+  out.push(place(img, width / 2, height * nameBox.cy - px * 0.04));
+
+  if (description) {
+    const box = LAYOUT.description;
+    const limit = width * box.maxW * 0.95;
+    let body = null;
+    for (let scale = 1.18; scale >= 0.6; scale -= 0.04) {
+      const size = width * box.size * scale;
+      const lineH = size * 1.5;
+      const img2 = await setText(description, AR_BODY, size, {
+        width: Math.floor(limit),
+        align: 'centre',
+        spacing: 0,
+      });
+      if (img2.height <= lineH * box.maxLines + size * 0.35) {
+        body = img2;
+        if (scale < 0.8) console.log(`  small Arabic text (${scale.toFixed(2)}): ${description}`);
+        break;
+      }
+    }
+    if (!body) throw new Error(`Arabic description is too long for its card: "${description}"`);
+    out.push(place(body, width / 2, height * box.cy - body.height * 0.02));
+  }
+  return out;
+}

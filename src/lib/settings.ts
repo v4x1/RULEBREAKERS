@@ -1,3 +1,5 @@
+import { preferredLang } from './i18n';
+
 export interface Settings {
   sfx: boolean;
   /** The menu music. */
@@ -11,6 +13,8 @@ export interface Settings {
   /** Size of cards on the table. Real CSS scale, not cosmetic. */
   cardScale: 'compact' | 'normal' | 'large';
   nickname: string;
+  /** The language of the whole game. */
+  language: 'en' | 'ar';
 }
 
 const KEY = 'rulebreakers.settings.v1';
@@ -26,12 +30,14 @@ export const DEFAULT_SETTINGS: Settings = {
   showTooltips: true,
   cardScale: 'normal',
   nickname: '',
+  language: 'en',
 };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    // First visit: the language the browser asks for.
+    if (!raw) return { ...DEFAULT_SETTINGS, language: preferredLang() };
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
     return { ...DEFAULT_SETTINGS };

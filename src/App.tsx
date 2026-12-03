@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { useStore } from './lib/store';
 import { audio } from './lib/audio';
 import { MenuScreen, PlayScreen } from './screens/MenuScreen';
@@ -9,7 +9,7 @@ import { HowToScreen } from './screens/HowToScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 
 export default function App() {
-  const { screen } = useStore();
+  const { screen, settings } = useStore();
 
   // A soft whoosh under every change of screen (not on the first one).
   const first = useRef(true);
@@ -39,7 +39,8 @@ export default function App() {
   }, []);
 
   return (
-    <>
+    // Re-created when the language changes, so every screen starts clean in it.
+    <Fragment key={settings.language}>
       <Screen screen={screen} />
       {/* A sweep of the four card colours covers every change of screen. */}
       <div key={screen} className="screen-wipe" aria-hidden="true">
@@ -48,7 +49,7 @@ export default function App() {
         <i />
         <i />
       </div>
-    </>
+    </Fragment>
   );
 }
 

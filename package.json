@@ -18,6 +18,7 @@
     "verify:deploy": "node scripts/verify-deploy-config.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/cairo": "^5.3.0",
     "@fontsource-variable/fredoka": "^5.3.0",
     "express": "^4.21.2",
     "framer-motion": "^14.14.0",

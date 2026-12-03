@@ -25,7 +25,7 @@
 import sharp from 'sharp';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { LAYOUT, textSvg } from './card-text.mjs';
+import { LAYOUT, textSvg, arabicLayers } from './card-text.mjs';
 
 const CARDS = 'cards';
 const OUT = 'src/assets/card-art';
@@ -39,6 +39,8 @@ const WEBP = { quality: 82, effort: 6 };
  * full screen, where the 380px face would be soft.
  */
 const LARGE_OUT = 'src/assets/card-art-large';
+const AR_OUT = 'src/assets/card-art-ar';
+const AR_LARGE_OUT = 'src/assets/card-art-large-ar';
 
 async function layer(file, w, h) {
   const source = path.join(CARDS, file);
@@ -49,12 +51,14 @@ async function layer(file, w, h) {
   return sharp(source).resize(w, h, { fit: 'fill' }).png().toBuffer();
 }
 
-async function buildFace({ layers, out, text }, dir = OUT, scale = 1) {
+async function buildFace({ layers, out, text }, dir = OUT, scale = 1, lang = 'en') {
   const w = W * scale;
   const h = H * scale;
   const [base, ...rest] = await Promise.all(layers.map((file) => layer(file, w, h)));
   const composite = rest.map((input) => ({ input, left: 0, top: 0 }));
-  if (text) {
+  if (text && lang === 'ar') {
+    composite.push(...(await arabicLayers({ width: w, height: h, ...text })));
+  } else if (text) {
     composite.push({
       input: Buffer.from(textSvg({ width: w, height: h, ...text })),
       left: 0,
@@ -134,6 +138,36 @@ async function main() {
       }
     }),
   );
+
+  // Arabic faces: the cards that carry words (Action names, and the name and
+  // rule on Curse, Reward and Chaos cards). Number cards are the same in every
+  // language, so they have no Arabic variant and the game uses the English file.
+  const ar = await import('../shared/ar.ts');
+  const arJobs = jobs
+    .filter((j) => j.text)
+    .map((j) => {
+      let card;
+      if (j.out.startsWith('act-')) card = ar.AR_ACTIONS[j.out.split('-')[2]];
+      else if (j.out.startsWith('rule-')) card = ar.AR_RULES[j.out.slice(5)];
+      else card = ar.AR_CHAOS[j.out.slice(6)];
+      if (!card) throw new Error(`No Arabic text for ${j.out}`);
+      const text = { ...j.text, name: card.name };
+      if (j.text.description) text.description = card.text;
+      return { ...j, text };
+    });
+  await fs.mkdir(AR_OUT, { recursive: true });
+  await fs.mkdir(AR_LARGE_OUT, { recursive: true });
+  const arQueue = [...arJobs];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (arQueue.length) {
+        const job = arQueue.shift();
+        await buildFace(job, AR_OUT, 1, 'ar');
+        if (job.text.description) await buildFace(job, AR_LARGE_OUT, 2, 'ar');
+      }
+    }),
+  );
+  console.log(`Arabic card art: ${arJobs.length} faces → ${AR_OUT}`);
 
   await sharp(path.join(CARDS, 'shared/card-back.png'))
     .resize(W, H, { fit: 'fill' })

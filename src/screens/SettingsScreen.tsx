@@ -1,3 +1,4 @@
+import { LANGUAGES, type Lang } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Logo, Panel, Segmented, Switch } from '../components/ui';
@@ -17,6 +18,22 @@ export function SettingsScreen() {
             <Btn variant="ghost" size="tiny" onClick={() => setScreen('menu')}>
               ✕
             </Btn>
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <div className="settings-label" translate="no">
+                Language · اللغة
+              </div>
+              <div className="settings-desc" translate="no">
+                English / العربية
+              </div>
+            </div>
+            <Segmented
+              value={settings.language}
+              options={LANGUAGES.map((l) => ({ value: l.value, label: l.label }))}
+              onChange={(v) => updateSettings({ language: v as Lang })}
+            />
           </div>
 
           <div className="settings-row">
