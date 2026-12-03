@@ -1,18 +1,102 @@
 import { io } from 'socket.io-client';
 import { LocalHost } from './localHost';
 import { createPeerHost } from './peerHost';
+import { createWebRtcSocket } from './webrtcHost';
 import type { ClientGameState, GameEvent, RoomLobbyState } from '../../shared/types';
 
 /**
  * Transport selection.
  *
- * - If a server URL is configured (`VITE_SERVER_URL` or `__RB_SERVER_URL`),
- *   the client talks to real Socket.IO: true multiplayer across devices.
- * - Otherwise, on a static host such as GitHub Pages, there is no server to
- *   reach. Rather than leaving a dead button, the game runs locally in the
- *   browser using the same engine and rules.
+ * - `server`: a configured Socket.IO game server (VITE_SERVER_URL or
+ *   `window.__RB_SERVER_URL`). Always wins when present — if it is down, the
+ *   app says the server is unreachable rather than silently dropping players
+ *   into unrelated P2P rooms.
+ * - `p2p`: PeerJS/WebRTC. The creating browser runs the authoritative
+ *   GameHost; guests join with a five-character room code. This is the default
+ *   on static hosting with no configured server.
+ * - `local`: BroadcastChannel/LocalHost, same-device play. Kept as an explicit
+ *   device-only fallback.
  */
-export type Mode = 'server' | 'local';
+export type Mode = 'server' | 'p2p' | 'local';
+
+const TRANSPORT_OVERRIDE_KEY = 'rulebreakers.transport.v1';
+type TransportOverride = 'p2p' | 'local';
+
+function readTransportOverride(): TransportOverride | null {
+  const runtime = (globalThis as { __RB_TRANSPORT__?: string }).__RB_TRANSPORT__;
+  if (runtime === 'p2p' || runtime === 'local') return runtime;
+  try {
+    const stored = window.localStorage.getItem(TRANSPORT_OVERRIDE_KEY);
+    if (stored === 'p2p' || stored === 'local') return stored;
+  } catch {
+    /* storage unavailable */
+  }
+  return null;
+}
+
+/**
+ * Choose a transport without ever silently leaving an explicitly configured
+ * server. Static hosts default to P2P; localhost development keeps the
+ * Socket.IO path it has always used.
+ */
+function decideMode(): Mode {
+  if (serverUrl()) return 'server';
+  const override = readTransportOverride();
+  if (override) return override;
+  if (prefersP2P()) return 'p2p';
+  return 'server';
+}
+
+/** True when this is a static deploy with no Node server to talk to. */
+function prefersP2P(): boolean {
+  const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+  if (env?.VITE_LOCAL_MODE === '1') return true;
+  if (typeof location === 'undefined') return false;
+  return /\.github\.io$/.test(location.hostname) || /\.pages\.dev$/.test(location.hostname);
+}
+
+/** Switch to P2P or same-device mode. A configured server always wins. */
+export function setTransportMode(next: TransportOverride): void {
+  try {
+    window.localStorage.setItem(TRANSPORT_OVERRIDE_KEY, next);
+  } catch {
+    /* storage unavailable */
+  }
+  if (!serverUrl()) {
+    mode = next;
+    modeDecided = true;
+  }
+  resetSocket();
+}
+
+export function clearTransportOverride(): void {
+  try {
+    window.localStorage.removeItem(TRANSPORT_OVERRIDE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  modeDecided = false;
+  resetSocket();
+}
+
+/** Fired on window when the transport changes so React can re-wire its socket. */
+export const TRANSPORT_EVENT = 'rulebreakers:transport-change';
+
+function resetSocket() {
+  if (socket) {
+    try {
+      socket.disconnect();
+    } catch {
+      /* already gone */
+    }
+  }
+  socket = null;
+  try {
+    window.dispatchEvent(new CustomEvent(TRANSPORT_EVENT, { detail: getMode() }));
+  } catch {
+    /* no window (tests) */
+  }
+}
 
 /**
  * The slice of the socket API the app actually uses. Both socket.io-client and
@@ -65,24 +149,15 @@ export function currentHost(): string {
   return location.hostname;
 }
 
-/** True when the app is running as a static bundle with no game server. */
-function prefersLocal(): boolean {
-  if (serverUrl()) return false;
-  // A build flag lets the Pages workflow bake in local mode deterministically.
-  const env = (import.meta as unknown as { env?: Record<string, string> }).env;
-  if (env?.VITE_LOCAL_MODE === '1') return true;
-  // Fallback for static hosts other than GitHub Pages (Cloudflare Pages and
-  // friends). Without this, a build that did not receive VITE_LOCAL_MODE
-  // would try to reach a server that does not exist and time out.
-  if (typeof location === 'undefined') return false;
-  return /\.github\.io$/.test(location.hostname) || /\.pages\.dev$/.test(location.hostname);
-}
-
+/**
+ * The current transport.
+ *
+ * Decided once and memoised. A configured server always wins; static hosts
+ * default to P2P; same-device play remains an explicit choice.
+ */
 export function getMode(): Mode {
-  // Decide once, and remember it: the choice must not depend on whether the
-  // socket happens to exist yet.
   if (!modeDecided) {
-    mode = prefersLocal() ? 'local' : 'server';
+    mode = decideMode();
     modeDecided = true;
   }
   return mode;
@@ -90,7 +165,13 @@ export function getMode(): Mode {
 
 export function getSocket(): SocketLike {
   if (!socket) {
-    if (getMode() === 'local') {
+    const current = getMode();
+    if (current === 'p2p') {
+      // The host's browser runs the GameHost; this PeerJS endpoint is the
+      // transport. connect() prepares the guest identity eagerly so joining
+      // is one data-channel hop.
+      socket = createWebRtcSocket().connect() as unknown as SocketLike;
+    } else if (current === 'local') {
       if (typeof BroadcastChannel !== 'undefined') {
         // Tabs talk to each other, so a room code from one window works in
         // another. The tab that creates a room becomes the authority.
@@ -122,6 +203,8 @@ export interface Ack<T = unknown> {
   cards?: unknown;
   room?: RoomLobbyState;
   playerId?: string;
+  /** Secret seat credential, returned on create/join/rejoin. */
+  token?: string;
 }
 
 /**
@@ -142,15 +225,21 @@ async function explainMissingRoom(s: SocketLike, ack: Ack<unknown>): Promise<Ack
 export function emitAck(event: string, payload?: unknown): Promise<Ack<unknown>> {
   return new Promise((resolve) => {
     const s = getSocket();
-    if (getMode() === 'local') {
+    const current = getMode();
+    if (current === 'local' || current === 'p2p') {
       // Creating a room makes this tab serve it for the other windows, and
       // announce it so a join from another window is routed here.
-      if (event === 'room:create') s.becomeLeader?.();
+      if (current === 'local' && event === 'room:create') s.becomeLeader?.();
       s.emit(event, payload, async (res: Ack<unknown>) => {
         const ack = (res as Ack<unknown>) ?? { ok: false, error: 'NO_RESPONSE' };
         // The transport itself marks a created room as served by this tab, so
         // nothing here has to remember to. (It used to, and forgot.)
-        if (event === 'room:join' && !ack.ok && ack.error === 'ROOM_NOT_FOUND') {
+        if (
+          current === 'local' &&
+          event === 'room:join' &&
+          !ack.ok &&
+          ack.error === 'ROOM_NOT_FOUND'
+        ) {
           resolve(await explainMissingRoom(s, ack));
           return;
         }

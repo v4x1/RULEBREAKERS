@@ -69,35 +69,66 @@ game server, so the engine runs in the browser) followed by
 `scripts/check-dist.mjs`, which fails the deploy if the output is not a real
 build — the white-screen condition.
 
-### Two modes, one game
+### Three modes, one game
 
-A static host cannot run a Node process, so there is no Socket.IO server on Pages.
+A static host cannot run a Node process, so Pages has no Socket.IO server.
 Instead of disabling the game, the client picks a transport at startup
 (`src/lib/socket.ts`):
 
 | Mode | When | What you get |
 | --- | --- | --- |
-| **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–4 humans, bots allowed |
-| **local** | No server URL, and `VITE_LOCAL_MODE=1` or the Pages hostname | The **same** engine running in the browser: matches against bots, plus real play between tabs/windows on the same device |
+| **server** | `VITE_SERVER_URL` (or `__RB_SERVER_URL`) is set | Real multiplayer across devices, 2–4 humans, bots allowed, server-authoritative |
+| **p2p** | No server URL, and a static host (Pages hostname, or `VITE_LOCAL_MODE=1`) | Peer-to-peer between devices over WebRTC: the player who creates the room hosts the match in their own browser, friends join from anywhere with the five-letter code — no server of ours involved |
+| **local** | Chosen in the app, or `window.__RB_TRANSPORT__ = 'local'` | The **same** engine running in the browser: matches against bots, plus real play between tabs/windows on the same device over a `BroadcastChannel` |
 
-Both modes drive the identical code in `server/host.ts` — every room and game
-intent lives there, and `server/app.ts` / `src/lib/localHost.ts` are only
-transports. The rules, deck, curses and Shadow Pack are not reimplemented or
-simplified for the static build; only the delivery changes.
+All three modes drive the identical code in `server/host.ts` — every room and game
+intent lives there, and `server/app.ts` / `src/lib/localHost.ts` /
+`src/lib/webrtcHost.ts` are only transports. The rules, deck, curses and Shadow
+Pack are not reimplemented or simplified for static builds; only the delivery
+changes.
+
+In p2p mode the creating browser is the authority: it runs `GameHost`, owns the
+room (`rulebreakers-ABCDE` as its signalling id) and every other player joins
+with the code or a shareable invite link (`?room=ABCDE`, with *Copy Code*,
+*Copy invite link* and Web Share on the lobby). Hands are per-player — a guest
+receives only their own cards. When a guest's data channel drops, the guest
+reconnects automatically with the same identity and the same seat; after a 45 s
+lobby / 2 min in-game grace the seat is taken over by a bot, exactly as in
+server mode.
+
+P2P has real limits (design intent, not bugs):
+
+- **The host is the room.** If the host's tab is closed or the device goes
+  offline, the room ends for everyone — guests see a clear "host left / host
+  unreachable" state, never a silent hang. P2P does not survive a permanently
+  shut-down host.
+- **Connectivity depends on the networks involved.** STUN (public servers,
+  built in) is enough on most home/office networks; strict NATs, corporate
+  firewalls and some mobile carriers need a TURN relay. No TURN credentials are
+  bundled — supply your own at runtime via `window.__RB_ICE_SERVERS__` (see
+  `public/config.js`), ideally short-lived ones minted by your own credential
+  endpoint.
+- **Signalling uses the public PeerJS cloud** to introduce the two browsers.
+  It carries only the handshake, not game data. Self-host a PeerJS server and
+  set `window.__RB_PEER_OPTIONS__` if you want to avoid it.
+- There is no server to enforce fairness beyond the host's browser; a
+  determined host can cheat. Fine for friends, wrong for stakes.
 
 In local mode, tabs find each other over a `BroadcastChannel`: the tab that
 creates a room becomes the authority and hosts for the others, so a room code
 works in another window on the same device. Each tab keeps its own seat and
-receives only its own hand. This is same-device play — it is not a substitute
-for a deployed server.
+receives only its own hand.
 
 If the tab that created a room is closed or reloaded, the other tabs do not lose
 the game: each keeps a mirror of the authoritative tables while it is alive, and
 the first tab to notice the authority is gone adopts them and carries on.
 
-The identity screen states which mode is active rather than failing with a
-connection error. To use a real server from Pages, deploy the Node server
-(`npm start`) somewhere and build with `VITE_SERVER_URL=https://your-server`.
+A configured server that is down is **never** silently downgraded to p2p — the
+app reports a server problem instead. The identity screen states which mode is
+active rather than failing with a connection error, and includes a one-click
+connection check (WebRTC support, signalling, host/srflx/TURN candidates). To
+use a real server from Pages, deploy the Node server (`npm start`) somewhere and
+set `window.__RB_SERVER_URL` in the deployed `config.js` — no rebuild needed.
 
 ## What is implemented
 
@@ -159,8 +190,9 @@ server/
 src/             React + TypeScript client
   components/    card art, glyphs, table SVG, avatars, UI primitives
   screens/       menu, play, identity, lobby, game, results, how-to, settings
-  lib/           store (socket wiring), audio, settings
-tests/           engine unit tests, protocol integration tests, UI and e2e flows
+  lib/           store (transport wiring), socket (mode pick), webrtcHost (p2p), localHost, audio, settings
+tests/           engine unit tests, protocol integration tests, UI and e2e flows,
+                 p2p-transport.test.ts (end-to-end over an in-memory PeerJS fake)
 ```
 
 The client never decides what is legal. Every action is validated in `GameEngine`,

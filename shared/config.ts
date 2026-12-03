@@ -12,3 +12,28 @@
  */
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
+
+/**
+ * Room-code alphabet.
+ *
+ * No I, O, 0 or 1: a code read aloud over a call should not turn into a
+ * different room. Shared by the server's RoomManager and the P2P transport so
+ * a code generated in one place is valid in the other.
+ */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 5;
+
+export function normalizeRoomCode(value: unknown): string {
+  return String(value ?? '')
+    .toUpperCase()
+    .trim();
+}
+
+export function isRoomCode(value: unknown): boolean {
+  const code = normalizeRoomCode(value);
+  if (code.length !== ROOM_CODE_LENGTH) return false;
+  for (const ch of code) {
+    if (!ROOM_CODE_ALPHABET.includes(ch)) return false;
+  }
+  return true;
+}

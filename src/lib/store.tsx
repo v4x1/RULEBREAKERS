@@ -15,7 +15,8 @@ import type {
   GameEvent,
   RoomLobbyState,
 } from '../../shared/types';
-import { emitAck, getSocket, type GamePayload } from './socket';
+import { emitAck, getMode, getSocket, TRANSPORT_EVENT, type GamePayload, type Mode } from './socket';
+import { readInviteCode, type P2PStatusPayload } from './webrtcHost';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
 import { MAX_PLAYERS } from '../../shared/config';
 import { audio, type SfxName } from './audio';
@@ -41,6 +42,10 @@ interface Store {
   game: ClientGameState | null;
   playerId: string | null;
   connection: 'connecting' | 'online' | 'offline';
+  /** Which transport this build/session is using. */
+  transportMode: Mode;
+  /** Live P2P status, or null when not in P2P mode. */
+  p2p: P2PStatusPayload | null;
   error: string | null;
   setError: (e: string | null) => void;
   toasts: Toast[];
@@ -93,10 +98,22 @@ interface StoredSession {
   playerId: string;
   name: string;
   avatar: AvatarRef;
+  /** Seat credential issued by the host — required to reclaim this seat. */
+  token?: string;
+}
+
+/** Invite links (`?room=ABCDE`) open straight into the join flow. */
+function inviteCodeFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return readInviteCode();
+  } catch {
+    return null;
+  }
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [screen, setScreenRaw] = useState<Screen>('menu');
+  const [screen, setScreenRaw] = useState<Screen>(() => (inviteCodeFromUrl() ? 'identity' : 'menu'));
   const [settings, setSettings] = useState<Settings>(() => loadSettings());
   const [identity, setIdentityRaw] = useState<Store['identity']>(null);
   const [room, setRoom] = useState<RoomLobbyState | null>(null);
@@ -107,8 +124,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [fx, setFx] = useState<Store['fx']>(null);
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
-  const [nextIntent, setNextIntent] = useState<'create' | 'join' | null>(null);
-  const [joinCodeDraft, setJoinCodeDraft] = useState('');
+  const [nextIntent, setNextIntent] = useState<'create' | 'join' | null>(() =>
+    inviteCodeFromUrl() ? 'join' : null,
+  );
+  const [joinCodeDraft, setJoinCodeDraft] = useState(() => inviteCodeFromUrl() ?? '');
+  const [transportMode, setTransportMode] = useState<Mode>(() => getMode());
+  const [p2p, setP2p] = useState<P2PStatusPayload | null>(null);
+  const [transportVersion, setTransportVersion] = useState(0);
   const toastSeq = useRef(1);
   const seenEvents = useRef<Set<number>>(new Set());
 
@@ -180,6 +202,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
+  // ---- transport switching (P2P vs same-device when no server is configured)
+  useEffect(() => {
+    const onChange = () => {
+      setTransportVersion((v) => v + 1);
+      setTransportMode(getMode());
+      setP2p(null);
+      setConnection('connecting');
+    };
+    window.addEventListener(TRANSPORT_EVENT, onChange);
+    return () => window.removeEventListener(TRANSPORT_EVENT, onChange);
+  }, []);
+
   // ---- socket wiring
   useEffect(() => {
     const s = getSocket();
@@ -189,12 +223,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw && !playerId) {
         try {
           const session = JSON.parse(raw) as StoredSession;
-          void emitAck('room:rejoin', { code: session.code, playerId: session.playerId }).then(
+          void emitAck('room:rejoin', {
+            code: session.code,
+            playerId: session.playerId,
+            token: session.token,
+          }).then(
             (res) => {
               if (res.ok && res.room && res.playerId) {
                 setRoom(res.room);
                 setPlayerId(res.playerId);
                 setIdentityRaw({ name: session.name, avatar: session.avatar });
+                // The host may rotate the seat credential; keep the freshest.
+                if (res.token && res.token !== session.token) {
+                  persistSession(res.room.code, res.playerId, session.name, session.avatar, res.token);
+                }
                 if (res.room.phase === 'lobby') setScreenRaw('lobby');
               } else {
                 sessionStore().removeItem(SESSION_KEY);
@@ -207,6 +249,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     };
     const onDisconnect = () => setConnection('offline');
+    const onP2PStatus = (status: P2PStatusPayload) => {
+      setP2p(status);
+      if (status.status === 'online') setConnection('online');
+      else if (status.status === 'connecting' || status.status === 'recovering')
+        setConnection('connecting');
+      else setConnection('offline');
+    };
+    const onP2PHostGone = () => {
+      setConnection('offline');
+      pushToast({
+        title: 'Host left',
+        text: 'The host closed this P2P room, so it is no longer available. Ask them for a fresh code.',
+        style: 'bad',
+      });
+    };
     const onLobby = (lobby: RoomLobbyState) => {
       setRoom(lobby);
       setScreenRaw((cur) => {
@@ -244,24 +301,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     s.on('disconnect', onDisconnect);
     s.on('lobby:state', onLobby);
     s.on('game:state', onState);
+    s.on('p2p:status', onP2PStatus);
+    s.on('p2p:host-gone', onP2PHostGone);
     if (s.connected) onConnect();
     return () => {
       s.off('connect', onConnect);
       s.off('disconnect', onDisconnect);
       s.off('lobby:state', onLobby);
       s.off('game:state', onState);
+      s.off('p2p:status', onP2PStatus);
+      s.off('p2p:host-gone', onP2PHostGone);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pushToast]);
+  }, [pushToast, transportVersion]);
 
   // persist session when identity/room known
-  const persistSession = useCallback((code: string, pid: string, name: string, avatar: AvatarRef) => {
-    try {
-      sessionStore().setItem(SESSION_KEY, JSON.stringify({ code, playerId: pid, name, avatar }));
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const persistSession = useCallback(
+    (code: string, pid: string, name: string, avatar: AvatarRef, token?: string) => {
+      try {
+        sessionStore().setItem(SESSION_KEY, JSON.stringify({ code, playerId: pid, name, avatar, token }));
+      } catch {
+        /* ignore */
+      }
+    },
+    [],
+  );
 
   const createRoom = useCallback(
     async (override?: { name: string; avatar: AvatarRef }) => {
@@ -272,7 +336,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!res.ok || !res.room || !res.playerId) return translateError(res.error ?? 'Could not create room');
       setRoom(res.room);
       setPlayerId(res.playerId);
-      persistSession(res.room.code, res.playerId, who.name, who.avatar);
+      persistSession(res.room.code, res.playerId, who.name, who.avatar, res.token);
       setScreen('lobby');
       return null;
     },
@@ -294,7 +358,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       setRoom(res.room);
       setPlayerId(res.playerId);
-      persistSession(res.room.code, res.playerId, who.name, who.avatar);
+      persistSession(res.room.code, res.playerId, who.name, who.avatar, res.token);
+      setJoinCodeDraft('');
       setScreen('lobby');
       return null;
     },
@@ -307,6 +372,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRoom(null);
     setGame(null);
     setPlayerId(null);
+    setP2p(null);
     setScreen('menu');
   }, [setScreen]);
 
@@ -384,6 +450,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       game,
       playerId,
       connection,
+      transportMode,
+      p2p,
       error,
       setError,
       toasts,
@@ -417,6 +485,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       game,
       playerId,
       connection,
+      transportMode,
+      p2p,
       error,
       toasts,
       pushToast,
@@ -448,16 +518,31 @@ const ERROR_MESSAGES: Record<string, string> = {
   // typed — saying "wrong code" would send the player hunting for a typo.
   //
   // This is the message you get when a friend in another country sends you a
-  // code: the room does exist, on THEIR browser. Nothing here can reach it, and
-  // no amount of re-typing will help. Say that, name this site, and name the one
-  // thing that fixes it (a deployed game server), instead of suggesting the
-  // player open a tab they are already looking at.
+  // code while this tab is in same-device mode: the room does exist, on THEIR
+  // browser. Nothing here can reach it in this mode. Name the two things that
+  // actually fix it — Online (P2P) in the identity screen, or a deployed game
+  // server — instead of suggesting the player open a tab they are already
+  // looking at.
   SOLO_TAB:
-    'No room by that code on this site. Codes here only reach other tabs of this same browser — your friend\u2019s room is real, but it is on a different device, and only a deployed game server can connect the two (see DEPLOY-SERVER.md).',
+    'No room by that code on this site. Codes in this mode only reach other tabs of this same browser — your friend\u2019s room is real, but it is on a different device. Switch to Online (P2P) in the identity screen, or deploy a game server (see DEPLOY-SERVER.md).',
   GAME_IN_PROGRESS: 'That match has already started.',
   ROOM_FULL: `That room is full (${MAX_PLAYERS} players).`,
   NAME_TAKEN: 'Someone there already has that name.',
-  TIMEOUT: 'The game server did not answer. Try again in a moment.',
+  TIMEOUT: 'The game did not answer. Try again in a moment.',
+  // ---- P2P / PeerJS failure taxonomy. A network problem must never be
+  // reported as a bad room code.
+  INVALID_CODE: 'That code is not valid — five letters, and no I, O, 0 or 1.',
+  SIGNALING_UNAVAILABLE:
+    'Cannot reach the matchmaking service right now. Check this device’s connection — this is not a room-code problem.',
+  CONNECTION_FAILED:
+    'Could not open a connection to the host. They may be offline — or the network is blocking peer-to-peer traffic.',
+  CONNECTION_LOST: 'The connection dropped. Trying to reconnect…',
+  HOST_UNAVAILABLE: 'The host is not answering. Their room may be closed — ask them to check their connection.',
+  HOST_CLOSED: 'The host closed the room — this P2P room is no longer available.',
+  ROOM_CODE_TAKEN: 'Could not allocate a room code just now. Try again.',
+  WEBRTC_UNSUPPORTED:
+    'This browser cannot make peer-to-peer connections (WebRTC is blocked). Try a different browser or a deployed game server.',
+  NOT_CONNECTED: 'Not connected yet — give it a second and try again.',
   // Configured server, but the browser has no connection to it (down, sleeping,
   // or blocked). This is not a bad room code, and must never look like one.
   SERVER_OFFLINE:

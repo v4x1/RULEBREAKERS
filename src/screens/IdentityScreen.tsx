@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../lib/store';
-import { currentHost, getMode } from '../lib/socket';
+import { currentHost, serverUrl, setTransportMode } from '../lib/socket';
+import { runConnectionDiagnostics, type ConnectionDiagnostic } from '../lib/webrtcHost';
 import { audio } from '../lib/audio';
 import { Ambient, Btn, Field, Logo, Panel } from '../components/ui';
 import { AvatarPlaceholder, AvatarView, readAvatarFile } from '../components/Avatar';
@@ -16,18 +17,20 @@ export function IdentityScreen() {
     createRoom,
     joinRoom,
     updateSettings,
+    transportMode,
+    joinCodeDraft,
   } = useStore();
   const [name, setName] = useState(identity?.name ?? settings.nickname ?? '');
   const [avatar, setAvatar] = useState<AvatarRef>(identity?.avatar ?? { kind: 'none' });
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => joinCodeDraft.toUpperCase());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [diag, setDiag] = useState<'running' | ConnectionDiagnostic | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const trimmed = name.trim();
-  // On a static host there is no server to reach, so the game runs on this
-  // device. Say so plainly instead of failing with a connection error.
-  const localMode = getMode() === 'local';
+  const mode = transportMode;
+  const hasServer = !!serverUrl();
   const hostName = currentHost();
 
   async function onUpload(file: File | undefined) {
@@ -38,6 +41,20 @@ export function IdentityScreen() {
     else if (result.data) {
       setAvatar({ kind: 'upload', data: result.data });
       audio.play('select');
+    }
+  }
+
+  async function runDiag() {
+    setDiag('running');
+    try {
+      setDiag(await runConnectionDiagnostics());
+    } catch {
+      setDiag({
+        webrtc: typeof RTCPeerConnection !== 'undefined',
+        signaling: 'failed',
+        ice: { host: false, srflx: false, relay: false, candidates: [] },
+        error: 'CONNECTION_FAILED',
+      });
     }
   }
 
@@ -140,16 +157,55 @@ export function IdentityScreen() {
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
-              {localMode && (
+              {mode === 'local' && (
                 <p className="field-hint">
                   A friend&rsquo;s code will not work here — codes only find rooms in{' '}
                   <strong>another tab of this site{hostName ? ` (${hostName})` : ''}</strong>.
                 </p>
               )}
+              {nextIntent === 'join' && joinCodeDraft && (
+                <p className="field-hint">
+                  You were invited — the code is filled in. Pick your nickname and picture, and
+                  you&rsquo;re in.
+                </p>
+              )}
             </Field>
           )}
 
-          {localMode && (
+          {/* Multiplayer transport. Only shown when no game server is
+              configured — a configured server always wins, by design. */}
+          {hasServer ? (
+            <div className="transport-bar" aria-label="Multiplayer transport">
+              <span className="transport-pill server">Game server</span>
+              <span className="transport-note">Online through your dedicated server.</span>
+            </div>
+          ) : (
+            <div className="transport-bar" role="group" aria-label="Multiplayer mode">
+              <button
+                type="button"
+                className={`transport-pill ${mode === 'p2p' ? 'p2p active' : ''}`}
+                aria-pressed={mode === 'p2p'}
+                onClick={() => setTransportMode('p2p')}
+              >
+                Online (P2P)
+              </button>
+              <button
+                type="button"
+                className={`transport-pill ${mode === 'local' ? 'local active' : ''}`}
+                aria-pressed={mode === 'local'}
+                onClick={() => setTransportMode('local')}
+              >
+                This device
+              </button>
+              <span className="transport-note">
+                {mode === 'p2p'
+                  ? 'Peer-to-peer between devices — the host’s browser runs the match.'
+                  : 'Same browser only — rooms live in tabs of this site.'}
+              </span>
+            </div>
+          )}
+
+          {mode === 'p2p' && !hasServer && (
             <div className="mode-note">
               {settings.language === 'ar' ? (
                 <>
