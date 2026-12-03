@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import { readInviteCode, type P2PStatusPayload } from './webrtcHost';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
 import { MAX_PLAYERS } from '../../shared/config';
 import { audio, type SfxName } from './audio';
+import { applyLanguage } from './i18n';
 
 export type Screen = 'menu' | 'play' | 'identity' | 'lobby' | 'game' | 'howto' | 'settings';
 
@@ -165,6 +167,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     audio.music(screen === 'game' ? null : 'menu');
   }, [screen]);
+
+  // The language is applied before the first paint of a screen and on every change.
+  useLayoutEffect(() => {
+    applyLanguage(settings.language);
+  }, [settings.language]);
 
   useEffect(() => {
     const reduced = settings.reducedMotion;

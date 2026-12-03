@@ -1,0 +1,98 @@
+/* ------------------------------------------------------------------ Arabic
+   Right-to-left layout and the Arabic typeface. Arabic letters join, so
+   anything that spreads or capitalises letters has to be switched off, or the
+   words fall apart. The card table keeps its geometry (seats, hand, piles) and
+   only its text follows the reading direction. */
+body.lang-ar,
+body.lang-ar :where(*:not(code)) {
+  font-family: 'Cairo Variable', 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  word-spacing: 0;
+}
+body.lang-ar {
+  --font: 'Cairo Variable', 'Cairo', system-ui, sans-serif;
+  line-height: 1.5;
+}
+body.lang-ar :is(h1, h2, h3, .panel-title, .btn, .menu-action-text b) {
+  line-height: 1.25;
+  font-weight: 800;
+}
+
+/* the table */
+body.lang-ar .game-screen {
+  direction: ltr;
+}
+body.lang-ar .game-screen :is(p, h3, .prompt-title, .prompt-text, .toast, .toast *, .log-line, .history-line, .muted, .effect-who, .target-panel, .break-hint) {
+  direction: rtl;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+body.lang-ar .game-screen .card-viewer {
+  direction: rtl;
+}
+
+/* menu */
+.lang-chip {
+  position: fixed;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
+  z-index: 20;
+  padding: 8px 16px;
+  border: 3px solid var(--ink, #15102f);
+  border-radius: 14px;
+  background: var(--paper, #f5e9cd);
+  color: var(--ink, #15102f);
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink, #15102f);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.lang-chip:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--ink, #15102f);
+}
+.lang-chip:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink, #15102f);
+}
+
+/* How to play: the coloured edge and the ticks move to the reading side */
+html[dir='rtl'] .ht-facts li {
+  border-left-width: 2px;
+  border-right: 6px solid var(--tone);
+}
+html[dir='rtl'] .ht-checks li {
+  padding-left: 0;
+  padding-right: 32px;
+}
+html[dir='rtl'] .ht-checks li::before {
+  left: auto;
+  right: 0;
+}
+html[dir='rtl'] .ht-checks li::after {
+  left: auto;
+  right: 7px;
+  rotate: 40deg;
+}
+html[dir='rtl'] .ht-steps li::before {
+  left: auto;
+  right: -8px;
+}
+html[dir='rtl'] .ht-nav button:not(.btn) {
+  text-align: right;
+}
+
+/* Settings and forms */
+html[dir='rtl'] .field input,
+html[dir='rtl'] input[type='text'] {
+  text-align: start;
+}
+html[dir='rtl'] input[placeholder='ABCDE'] {
+  direction: ltr;
+  text-align: center;
+}

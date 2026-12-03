@@ -853,8 +853,7 @@ export function GameScreen() {
         <div className="prompt-card gummy-panel">
           <div className="prompt-title">Draw Two incoming</div>
           <div className="prompt-text">
-            You must draw <strong>{myPending.amount}</strong> card
-            {myPending.amount === 1 ? '' : 's'} — or stack another Draw Two.
+            {`You must draw ${myPending.amount} card${myPending.amount === 1 ? '' : 's'} — or stack another Draw Two.`}
           </div>
           <div className="prompt-actions">
             <Btn
@@ -913,7 +912,7 @@ export function GameScreen() {
       {myPending && myPending.type === 'choose-cards' && (
         <div className="prompt-card gummy-panel">
           <div className="prompt-title">Hand Trim</div>
-          <div className="prompt-text">Select up to {myPending.max} cards to discard (no effects).</div>
+          <div className="prompt-text">{`Select up to ${myPending.max} cards to discard (no effects).`}</div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 10 }}>
             {game.youHand.map((c) => {
               const on = trimMode.includes(c.uid);

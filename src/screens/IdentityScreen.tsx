@@ -207,9 +207,19 @@ export function IdentityScreen() {
 
           {mode === 'p2p' && !hasServer && (
             <div className="mode-note">
-              <strong>Peer-to-peer</strong> — no game server needed. The player who creates the
-              room hosts it in their browser; everyone else joins with the five-letter code, from
-              any device. Keep the host&rsquo;s tab open and online — if it closes, the room closes.
+              {settings.language === 'ar' ? (
+                <>
+                  <strong>نظير إلى نظير</strong> — لا حاجة إلى خادم. اللاعب الذي ينشئ الغرفة
+                  يستضيفها في متصفحه، وينضم الباقون برمز من خمسة أحرف من أي جهاز. أبقِ تبويب المضيف
+                  مفتوحاً ومتصلاً — إن أُغلق أُغلقت الغرفة.
+                </>
+              ) : (
+                <>
+                  <strong>Peer-to-peer</strong> — no game server needed. The player who creates the
+                  room hosts it in their browser; everyone else joins with the five-letter code, from
+                  any device. Keep the host&rsquo;s tab open and online — if it closes, the room closes.
+                </>
+              )}
               <div className="diag-row">
                 <button type="button" className="diag-toggle" onClick={() => void runDiag()} disabled={diag === 'running'}>
                   {diag === 'running' ? 'Checking…' : 'Connection check'}
@@ -235,12 +245,25 @@ export function IdentityScreen() {
           )}
           {mode === 'local' && (
             <div className="mode-note">
-              <strong>This device</strong> — matches run inside this browser. You can play bots,
-              or a second player in <em>another tab of this site{hostName ? ` (${hostName})` : ''}</em>.
-              Same deck, same rules.
-              <br />
-              For cross-device play choose <strong>Online (P2P)</strong> above — or deploy the
-              Node game server, the steps are in <code>DEPLOY-SERVER.md</code>.
+              {settings.language === 'ar' ? (
+                <>
+                  <strong>هذا الجهاز</strong> — تجري المباريات داخل هذا المتصفح. يمكنك اللعب ضد
+                  الروبوتات، أو ضد لاعب ثانٍ في <em>تبويب آخر من هذا الموقع</em>. الأوراق نفسها
+                  والقواعد نفسها.
+                  <br />
+                  للعب بين الأجهزة اختر <strong>أونلاين (P2P)</strong> أعلاه — أو انشر خادم اللعبة
+                  (Node)، والخطوات في <code>DEPLOY-SERVER.md</code>.
+                </>
+              ) : (
+                <>
+                  <strong>This device</strong> — matches run inside this browser. You can play bots,
+                  or a second player in <em>another tab of this site{hostName ? ` (${hostName})` : ''}</em>.
+                  Same deck, same rules.
+                  <br />
+                  For cross-device play choose <strong>Online (P2P)</strong> above — or deploy the
+                  Node game server, the steps are in <code>DEPLOY-SERVER.md</code>.
+                </>
+              )}
             </div>
           )}
 

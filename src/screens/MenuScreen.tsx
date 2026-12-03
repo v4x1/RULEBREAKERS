@@ -4,7 +4,7 @@ import { Ambient, Btn, Confetti, Logo } from '../components/ui';
 import { BookIcon, CogIcon, CreateIcon, JoinIcon, PlayIcon } from '../components/icons';
 
 export function MenuScreen() {
-  const { setScreen } = useStore();
+  const { setScreen, settings, updateSettings } = useStore();
 
   const go = (s: 'play' | 'howto' | 'settings') => {
     setScreen(s);
@@ -44,6 +44,14 @@ export function MenuScreen() {
           </button>
         </div>
       </div>
+      <button
+        className="lang-chip"
+        translate="no"
+        onClick={() => updateSettings({ language: settings.language === 'ar' ? 'en' : 'ar' })}
+        aria-label="Language"
+      >
+        {settings.language === 'ar' ? 'English' : 'العربية'}
+      </button>
     </div>
   );
 }
