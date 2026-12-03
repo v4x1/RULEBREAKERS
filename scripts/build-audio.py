@@ -397,101 +397,165 @@ def double_flick(out):
 
 
 # ------------------------------------------------------------- the music
-BPM = 100
-BEAT = 60 / BPM
+# A slow piece for piano and strings in A minor. It is played, not sequenced:
+# every note is a little early or late, a little louder or softer, the tempo
+# breathes over the phrases, chords are rolled instead of struck, and most of
+# the bars have air in them. Instruments come in one at a time.
+MBPM = 74
+BEAT = 60 / MBPM
 BAR = 4 * BEAT
-CHORDS = [  # (root midi in octave 2, quality)
-    ('A', 45, 'm'), ('F', 41, 'M'), ('C', 48, 'M'), ('G', 43, 'M'),
-    ('A', 45, 'm'), ('F', 41, 'M'), ('G', 43, 'M'), ('E', 40, '7'),
-    ('D', 50, 'm'), ('A', 45, 'm'), ('F', 41, 'M'), ('G', 43, 'M'),
-    ('D', 50, 'm'), ('A', 45, 'm'), ('E', 40, '7'), ('A', 45, 'm'),
+BARS = 16
+# (bass, upper voicing) -- voiced by hand so each line moves by step
+AM9 = (33, [55, 59, 60, 64])
+FM7 = (29, [57, 60, 64, 65])
+CM7 = (36, [55, 59, 64, 67])
+EM7 = (28, [55, 59, 62, 67])
+DM7 = (38, [53, 57, 60, 62])
+DM9 = (38, [53, 57, 60, 64])
+AM7C = (36, [55, 57, 60, 64])
+CADD9 = (36, [55, 62, 64, 67])
+BBM7 = (34, [57, 62, 65, 69])
+ESUS = (28, [57, 59, 64, 69])
+E7 = (28, [56, 59, 62, 64])
+# one entry per bar: [(start beat, chord), ...]
+PROG = [
+    [(0, AM9)], [(0, FM7)], [(0, CM7)], [(0, EM7)],
+    [(0, AM9)], [(0, FM7)], [(0, DM7)], [(0, ESUS), (2, E7)],
+    [(0, DM9)], [(0, AM7C)], [(0, FM7)], [(0, CADD9)],
+    [(0, DM9)], [(0, BBM7)], [(0, FM7), (2, E7)], [(0, AM9)],
 ]
-TRIAD = {'m': (0, 3, 7), 'M': (0, 4, 7), '7': (0, 4, 7, 10)}
-MELODY = [  # 8 eighth-note slots per bar
-    [76, 0, 72, 0, 69, 0, 72, 74], [72, 0, 69, 0, 65, 0, 69, 72],
-    [67, 0, 72, 0, 76, 0, 74, 72], [74, 0, 71, 0, 67, 0, 71, 74],
-    [76, 0, 79, 76, 72, 0, 69, 72], [77, 0, 76, 72, 69, 0, 72, 76],
-    [74, 71, 74, 0, 79, 0, 76, 74], [76, 0, 71, 0, 68, 71, 74, 76],
-    [74, 0, 77, 0, 81, 0, 77, 74], [72, 0, 76, 0, 81, 0, 76, 72],
-    [77, 0, 72, 0, 69, 72, 77, 0], [79, 0, 74, 0, 71, 74, 79, 0],
-    [77, 74, 77, 0, 81, 0, 79, 77], [76, 72, 76, 0, 81, 0, 79, 76],
-    [76, 0, 71, 68, 71, 0, 76, 80], [81, 0, 0, 0, 76, 0, 0, 0],
+# melody: (bar, beat, midi, beats, velocity)
+MEL = [
+    (0, 0, 76, 2.0, 70), (0, 2, 74, 1.0, 58), (0, 3, 72, 1.0, 56),
+    (1, 0, 69, 2.5, 64), (1, 3, 72, 1.0, 56),
+    (2, 0, 71, 2.0, 62), (2, 2, 76, 2.0, 66),
+    (3, 0, 74, 1.5, 64), (3, 1.5, 72, 0.5, 50), (3, 2, 71, 2.0, 58),
+    (4, 0, 76, 1.0, 72), (4, 1, 79, 2.0, 76), (4, 3, 76, 1.0, 58),
+    (5, 0, 77, 2.0, 70), (5, 2, 76, 1.0, 60), (5, 3, 72, 1.0, 54),
+    (6, 0, 74, 2.0, 68), (6, 2, 77, 1.5, 72), (6, 3.5, 76, 0.5, 52),
+    (7, 0, 71, 2.0, 62), (7, 2, 68, 1.0, 56), (7, 3, 71, 1.0, 58),
+    (8, 0, 74, 1.0, 74), (8, 1, 77, 1.0, 72), (8, 2, 81, 2.0, 80),
+    (9, 0, 79, 2.0, 74), (9, 2, 76, 1.0, 62), (9, 3, 79, 1.0, 64),
+    (10, 0, 77, 2.0, 72), (10, 2, 72, 2.0, 64),
+    (11, 0, 76, 1.5, 72), (11, 1.5, 74, 0.5, 54), (11, 2, 72, 2.0, 66),
+    (12, 0, 77, 2.0, 76), (12, 2, 81, 1.0, 74), (12, 3, 79, 1.0, 62),
+    (13, 0, 77, 1.5, 72), (13, 1.5, 74, 0.5, 52), (13, 2, 70, 2.0, 64),
+    (14, 0, 72, 2.0, 66), (14, 2, 71, 1.0, 58), (14, 3, 68, 1.0, 56),
+    (15, 0, 72, 2.0, 62), (15, 2, 69, 2.0, 48),
 ]
+# how loud the whole piece is, bar by bar
+DYN = [0.82, 0.84, 0.87, 0.90, 0.92, 0.94, 0.97, 0.98,
+       1.00, 0.99, 1.00, 1.00, 1.00, 0.98, 0.94, 0.86]
+
+
+def _warp(x):
+    """Beats -> seconds, with a tempo that breathes. The wobble repeats every
+    16 bars, so the loop still closes on itself."""
+    p = x / (BARS * 4)
+    return x * BEAT + 0.07 * np.sin(2 * np.pi * p * 4) + 0.045 * np.sin(2 * np.pi * p * 1 + 0.6)
+
+
+def _lp2(x, hz, order=2):
+    return signal.sosfilt(signal.butter(order, hz, 'low', fs=SR, output='sos'), x, axis=0)
 
 
 def music():
-    """The same tune, scored for a film: strings that swell, low brass and
-    cello under it, timpani on the phrase starts, a bigger hall."""
-    bars = len(CHORDS)
-    length = bars * BAR
+    h = np.random.default_rng(23)
+    length = BARS * BAR
     tail = 3 * BAR
-    s = Studio({0: 12, 1: 45, 2: 32, 3: 89, 4: 10, 5: 11,
-                6: 48, 7: 42, 8: 43, 10: 60, 11: 47}, drums=True)
-    s.fs.cc(0, 7, 100)
-    for ch, vol in ((6, 96), (7, 92), (8, 88), (10, 84), (11, 100)):
-        s.fs.cc(ch, 7, vol)
-    for b, (name, root, q) in enumerate(CHORDS):
-        t0 = b * BAR
-        notes = [root + i for i in TRIAD[q]]
-        phrase = b % 4  # position inside a four-bar phrase
-        # warm pad: the whole chord, an octave up, very soft
-        for k in notes:
-            s.note(t0, BAR * 1.04, 3, k + 24, 36)
-        # --- the score ---
-        # string ensemble: sustained chord, swelling over each four-bar phrase
-        for k in notes:
-            s.note(t0, BAR * 1.05, 6, k + 12, 70)
-        for step in range(4):
-            level = 58 + int(52 * ((phrase * 4 + step) / 15.0) ** 1.2)
-            s.cc(t0 + step * BEAT, 6, 11, min(level, 118))
-            s.cc(t0 + step * BEAT, 10, 11, min(level - 8, 112))
-        # cellos on the root and fifth, a contrabass an octave under
-        s.note(t0, BAR * 1.02, 7, root + 12, 78)
-        s.note(t0, BAR * 1.02, 7, root + 19, 62)
-        s.note(t0, BAR * 1.02, 8, root - 12 if root - 12 >= 28 else root, 74)
-        # horns hold the chord's top tone from the second half on
-        if b >= 8:
-            s.note(t0, BAR * 1.0, 10, notes[2] + 12, 62)
-            s.note(t0, BAR * 1.0, 10, notes[0] + 24, 54)
-        # timpani on every phrase start, and a roll into the middle and the end
-        if phrase == 0:
-            s.note(t0, 1.2, 11, 33 if root < 46 else 38, 78 if b else 90)
-        if b in (7, 15):
-            for i in range(10):
-                s.note(t0 + 3 * BEAT + i * BEAT / 10, 0.2, 11, 33, 34 + i * 5)
-        # the plucked bass keeps time, lighter than before
-        s.note(t0, BEAT * 1.6, 2, root, 70)
-        s.note(t0 + 2 * BEAT, BEAT * 1.5, 2, root + 7, 56)
-        s.note(t0 + 3.5 * BEAT, BEAT * 0.45, 2, root + 12 if b % 2 else root + 7, 44)
-        # pizzicato strings: a broken chord in eighths, kept quiet
-        pat = [0, 2, 1, 2, 0, 2, 1, 2] if len(notes) == 3 else [0, 3, 1, 2, 0, 3, 1, 2]
-        for i, p in enumerate(pat):
-            vel = 44 if i % 2 == 0 else 30
-            s.note(t0 + i * BEAT / 2, BEAT * 0.4, 1, notes[p] + 24, vel)
-        # melody: marimba in the first half, vibraphone doubling it in the second
-        for i, k in enumerate(MELODY[b]):
-            if not k:
-                continue
-            vel = 92 if i % 4 == 0 else 78
-            s.note(t0 + i * BEAT / 2, BEAT * (2.2 if b == bars - 1 and i == 0 else 0.7), 0, k, vel)
-            if b >= 8:
-                s.note(t0 + i * BEAT / 2, BEAT * 0.9, 5, k + 12, 52)
-        # a music-box glint on the first beat of every fourth bar
-        if b % 4 == 0:
-            s.note(t0 + BEAT * 0.5, 1.4, 4, notes[2] + 48, 62)
-        # a soft heartbeat instead of a drum kit
-        s.note(t0, .1, 9, 36, 48)
-        s.note(t0 + 2 * BEAT, .1, 9, 36, 38)
-        if b >= 8:
-            for i in range(4):
-                s.note(t0 + i * BEAT, .05, 9, 42, 18)
-    audio = s.render(length + tail, reverb_level=0.52, room=0.88)
-    main = audio[: int(length * SR)].copy()
-    ring = audio[int(length * SR):]
+    keys = Studio({0: 0, 1: 0, 2: 46})
+    orch = Studio({0: 49, 1: 42, 2: 43, 3: 47})
+    for st in (keys, orch):
+        st.fs.cc(0, 7, 100)
+    keys.fs.cc(2, 7, 80)
+    orch.fs.cc(0, 7, 92)
+    orch.fs.cc(1, 7, 100)
+    orch.fs.cc(2, 7, 90)
+    orch.fs.cc(3, 7, 96)
+
+    def at(bar, beat, push=0.0, jit=0.007):
+        return max(0.0, _warp(bar * 4 + beat) + push + h.normal(0, jit))
+
+    def v(base, dyn, spread=4):
+        return int(np.clip(base * dyn + h.normal(0, spread), 12, 118))
+
+    for bar in range(BARS):
+        d = DYN[bar]
+        chords = PROG[bar]
+        for ci, (cb, (bass, up)) in enumerate(chords):
+            end = chords[ci + 1][0] if ci + 1 < len(chords) else 4
+            span = (end - cb) * BEAT
+            # left hand: the bass note, then the chord rolled upwards
+            keys.note(at(bar, cb, 0.0, 0.004), span * 1.9, 1, bass + 12, v(60, d))
+            if bar >= 2 or cb:
+                roll_at = cb + (1 if end - cb >= 4 else 0.0)
+                for i, k in enumerate(up[:3]):
+                    keys.note(at(bar, roll_at, 0.045 * i, 0.004), span * 1.5, 1, k - (12 if i == 0 else 0), v(40, d, 3))
+            # contrabass underneath from the third bar, slowly bowed
+            if bar >= 2:
+                orch.note(at(bar, cb, 0.0, 0.01), span * 1.06, 2, bass, v(52, d))
+        # strings: a soft bed from bar 5, fuller in the second half
+        if bar >= 4:
+            top = 4 if bar < 8 else 5
+            for cb, (bass, up) in chords:
+                end = [c for c, _ in chords if c > cb]
+                dur = ((end[0] if end else 4) - cb) * BEAT * 1.08
+                for k in up[:top]:
+                    orch.note(at(bar, cb, h.uniform(0, 0.05), 0.012), dur, 0, k, v(58, d, 3))
+            for s in range(8):
+                lvl = int(52 + 54 * d * (0.55 + 0.45 * np.sin(np.pi * (s + 1) / 9)))
+                orch.cc(_warp(bar * 4 + s * 0.5), 0, 11, min(lvl, 116))
+        # cello: the root, then in the second half a line of its own
+        if 4 <= bar < 8:
+            orch.note(at(bar, 0, 0.0, 0.015), BAR * 1.02, 1, chords[0][1][0] + 24, v(54, d))
+            for s in range(4):
+                orch.cc(_warp(bar * 4 + s), 1, 11, int(60 + 42 * d * (0.5 + 0.5 * np.sin(np.pi * (s + 1) / 5))))
+        if bar >= 8:
+            up = chords[0][1][1]
+            orch.note(at(bar, 0.0, 0.02, 0.012), BEAT * 2.1, 1, up[1] - 12 + 12, v(66, d))
+            orch.note(at(bar, 2.0, 0.02, 0.012), BEAT * 2.1, 1, up[2] - 12, v(60, d))
+            for s in range(8):
+                orch.cc(_warp(bar * 4 + s * 0.5), 1, 11, int(58 + 52 * d * (0.5 + 0.5 * np.sin(np.pi * (s % 4 + 1) / 5))))
+    # the tune: the piano a hair behind the beat, as a player would lean on it
+    for bar, beat, k, beats, vel in MEL:
+        d = DYN[bar]
+        keys.note(at(bar, beat, 0.012, 0.006), beats * BEAT * 1.06, 0, k, v(vel, 1.0 + (d - 0.8) * 0.4, 4))
+        if bar >= 8 and beats >= 1.5:  # the strings double the long notes
+            orch.note(at(bar, beat, 0.03, 0.01), beats * BEAT * 0.98, 0, k - 12, v(vel * 0.52, d, 3))
+    # harp: a short rising figure that ends the phrase, never a pattern
+    for bar, beat, first in ((3, 3.0, 69), (7, 3.0, 64), (11, 3.0, 67), (13, 3.0, 62)):
+        for i, k in enumerate((first, first + 7, first + 12, first + 16)):
+            keys.note(at(bar, beat, 0.05 * i, 0.006), 1.6, 2, k, v(40 - i * 3, 1.0, 3))
+    # one soft timpani as the second half opens, one more as the piece lets go
+    orch.note(at(8, 0, 0.0, 0.005), 1.6, 3, 38, 62)
+    orch.note(at(15, 0, 0.0, 0.005), 2.0, 3, 33, 48)
+
+    kk = keys.render(length + tail, 0.30, 0.70)
+    oo = orch.render(length + tail, 0.50, 0.90)
+    # take the bright edge off the sampled piano so it sits like a felt piano
+    kk = _lp2(kk, 3600, 2) * 1.0
+    mixed = kk * 1.0 + oo * 0.85
+    # a gentle roll-off at the top: sampled strings get a little glassy there
+    mixed = _lp2(mixed, 9500, 2)
+    main = mixed[: int(length * SR)].copy()
+    ring = mixed[int(length * SR):]
     main[: len(ring)] += ring  # the last notes decay over the first bar: no seam
-    main = loudness_match(main, -22.0)
-    # a gentle ceiling, so the mp3 encoder never has to clip
-    main = np.tanh(main * 1.25) / 1.25
+    # level the long swell by half: a quiet opening is lovely in a hall, but a
+    # menu that starts nearly silent reads as broken. Smoothed circularly so
+    # the loop still closes.
+    n = len(main)
+    win = int(4 * SR)
+    sq = np.mean(main ** 2, axis=1)
+    ext = np.concatenate([sq[-win:], sq, sq[:win]])
+    cs = np.concatenate([[0.0], np.cumsum(ext)])
+    half = win // 2
+    idx = np.arange(win, win + n)
+    env = np.sqrt((cs[idx + half] - cs[idx - half]) / (2 * half)) + 1e-6
+    gain = np.clip((np.median(env) / env) ** 0.5, 0.8, 2.2)
+    main = main * gain[:, None]
+    main = loudness_match(main, -23.0)
+    # tape-ish glue: soft saturation, nothing hard
+    main = np.tanh(main * 1.15) / 1.15
     return main, length
 
 
